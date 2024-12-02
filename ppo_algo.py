@@ -11,6 +11,9 @@ class ActorCritic(nn.Module):
     def __init__(self, state_dim, action_dim):
         super(ActorCritic, self).__init__()
 
+        self.state_dim = state_dim
+        self.num_states = 51
+
         # actor network - map states to action probabilities
         self.actor = nn.Sequential(
             # input layer
@@ -40,9 +43,17 @@ class ActorCritic(nn.Module):
             # output layer (gives single value)
             nn.Linear(64, 1),
         )
+    def parse_state(self, state):
+        """parse state into consituent components"""
+        state_polls = state[:self.num_states]
+        num_policies = len(state) - self.num_states - 1
+        policy_positions = state[self.num_states:self.num_states + num_policies]
+        time_step = state[-1]
+        return state_polls, policy_positions, time_step
     
     # complete forward pass through actor and critic networks
     def forward(self, state):
+        state_polls, policy_positions, time_step = self.parse_state(state)
         action_probs = self.actor(state)
         state_value = self.critic(state)
         
@@ -71,6 +82,17 @@ class PPO:
         # copy current policy params to old policy
         self.policy_old.load_state_dict(self.policy.state_dict())
 
+        self.electoral_votes = self._initialize_electoral_votes()
+
+    def _initialize_electoral_votes(self):
+        """initialize electoral votes for each state"""
+        electoral_votes = [9, 3, 11, 6, 54, 10, 7, 3, 3, 30, 
+                         16, 4, 4, 19, 11, 6, 6, 8, 8, 4,
+                         10, 11, 15, 10, 6, 10, 4, 5, 6, 4, 
+                         14, 5, 28, 16, 3, 17, 7, 8, 19, 4,
+                         9, 3, 11, 40, 6, 3, 13, 12, 13, 10, 3]
+        return torch.tensor(electoral_votes, dtype=torch.float32)
+
     # select action based on state
     def select_action(self, state):
         # disable gradient calculation
@@ -78,11 +100,22 @@ class PPO:
             # convert state to tensor
             state = torch.FloatTensor(state)
 
+            # calculate state importance
+            state_polls = state[:51]
+            # convert polls to importance eg: closer races = more important
+            race_closeness = 1 - torch.abs(torch.tensor(state_polls))
+            state_importance = race_closeness * self.electoral_votes
+            state_importance = state_importance / state_importance.sum()
+
             # get action probs from old policy
             action_probs, _ = self.policy_old(state)
 
+            # weight actions on state importance
+            weighted_probs = action_probs * (1 + state_importance.mean())
+            weighted_probs = weighted_probs / weighted_probs.sum()
+
             # create categorical distribution and sample action from dist
-            dist = Categorical(action_probs)
+            dist = Categorical(weighted_probs)
             action = dist.sample()
 
             # compute log probability of action
