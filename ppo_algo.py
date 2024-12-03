@@ -85,6 +85,52 @@ class PPO:
         self.electoral_votes = self._initialize_electoral_votes()
         self.state_characteristics = self._initialize_state_characteristics()
 
+        # policy tracking
+        self.policy_history = []
+        self.max_policy_change = 2  # Maximum allowed change per step
+        self.flip_flop_window = 5   # Number of steps to check for flip-flopping
+        self.flip_flop_threshold = 3  # Maximum allowed reversal within window
+
+    def track_policy_change(self, old_positions, new_positions):
+        """track policy changes and calculate penalites"""
+        # calc change magnitude
+        changes = torch.abs(old_positions - new_positions)
+
+        # record for history
+        self.policy_history.append({
+            'positions': new_positions.clone(),
+            'changes': changes
+        })
+
+        #keep history in window
+        if len(self.policy_history) > self.flip_flop_window:
+            self.policy_history.pop(0)
+
+        #calc flip flop penalty
+        flip_flop_penalty = self._calc_flip_flop()
+
+        #calc large change penalty
+        change_penalty = torch.sum(torch.clamp(changes - 1, min=0))
+
+        return flip_flop_penalty + change_penalty
+    
+    def _calc_flip_flop(self):
+        """calculate flip flop penalty"""
+        if len(self.policy_history) < 3:
+            return 0.0
+        
+        penalty = 0.0
+        for policy_idx in range(len(self.policy_history[-1]['positions'])):
+            #get history of this policy position
+            position_history = [entry['positions'][policy_idx] for entry in self.policy_history[-3:]]
+
+            # check direction changes
+            changes = [position_history[i+1] - position_history[i] for i in range(len(position_history) - 1)]
+            if len(changes) >= 2 and changes[-1] * changes[-2] < 0:
+                penalty += abs(changes[-1])
+        
+        return penalty
+
     def _initialize_state_characteristics(self):
         """initialize state voting characteristics based on history"""
         #states categorized by typical voting patterns
@@ -137,6 +183,18 @@ class PPO:
             weighted_probs = action_probs * (1 + state_importance.mean())
             weighted_probs = weighted_probs / weighted_probs.sum()
 
+            # Get current policy positions
+            _, policy_positions, _ = self.policy.parse_state(state)
+        
+            # Modify probabilities based on potential policy changes
+            for i, prob in enumerate(weighted_probs):
+                potential_change = self._get_potential_change(i, policy_positions)
+                if potential_change > self.max_policy_change:
+                    weighted_probs[i] *= 0.1  # Reduce probability of large changes
+                
+            # Normalize probabilities
+            weighted_probs = weighted_probs / weighted_probs.sum()
+
             # create categorical distribution and sample action from dist
             dist = Categorical(weighted_probs)
             action = dist.sample()
@@ -145,6 +203,14 @@ class PPO:
             action_logprob = dist.log_prob(action)
 
         return action.item(), action_logprob.item()
+    
+    def _get_potential_change(self, action_idx, current_positions):
+        """Calculate potential policy change for an action"""
+        policy_idx = action_idx // 2  # Which policy would change
+        direction = 1 if action_idx % 2 == 0 else -1  # Direction of change
+        if action_idx == len(current_positions) * 2:  # No change action
+            return 0
+        return abs(direction)
     
     def _adjust_state_importance(self, polls, base_importance):
         """adjust state importance based on state characteristics"""
@@ -182,7 +248,16 @@ class PPO:
             # compute discounted reward and insert at beginning of list
             discounted_reward = reward + (self.gamma * discounted_reward)
             rewards.insert(0, discounted_reward)
+        
+        for i in range(len(rewards)):
+            #get policy positions before and after action
+            _, old_positions, _ = self.policy.parse_state(memory.states[i])
+            _, new_positions, _ = self.policy.parse_state(memory.states[i+1] if i+1 < len(memory.states) else memory.states[i])
+            #calc/apply policy change penalty
+            change_penalty = self.track_policy_change(old_positions, new_positions)
+            rewards[i] -= change_penalty
 
+            
         # normalize rewards
         rewards = torch.tensor(rewards, dtype = torch.float32)
         rewards = (rewards - rewards.mean()) / (rewards.std() + 1e-5)
