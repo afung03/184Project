@@ -83,6 +83,26 @@ class PPO:
         self.policy_old.load_state_dict(self.policy.state_dict())
 
         self.electoral_votes = self._initialize_electoral_votes()
+        self.state_characteristics = self._initialize_state_characteristics()
+
+    def _initialize_state_characteristics(self):
+        """initialize state voting characteristics based on history"""
+        #states categorized by typical voting patterns
+        characteristics = {
+            'swing states': [
+                2,   # Arizona
+                9,   # Florida
+                12,  # Georgia
+                22,  # Michigan
+                27,  # Nevada
+                29,  # New Hampshire
+                37,  # Pennsylvania
+                49   # Wisconsin
+            ],
+            'base_threshold': 0.1,    # States consistently won by >10%
+            'competitive_threshold': 0.05  # States within 5% considered competitive
+        }
+        return characteristics
 
     def _initialize_electoral_votes(self):
         """initialize electoral votes for each state"""
@@ -104,8 +124,11 @@ class PPO:
             state_polls = state[:51]
             # convert polls to importance eg: closer races = more important
             race_closeness = 1 - torch.abs(torch.tensor(state_polls))
-            state_importance = race_closeness * self.electoral_votes
-            state_importance = state_importance / state_importance.sum()
+            base_importance = race_closeness * self.electoral_votes
+
+            # state specific analysis
+            state_adjusted_importance = self._adjust_state_importance(state_polls, base_importance)
+            state_importance = state_adjusted_importance / state_adjusted_importance.sum()
 
             # get action probs from old policy
             action_probs, _ = self.policy_old(state)
@@ -123,6 +146,29 @@ class PPO:
 
         return action.item(), action_logprob.item()
     
+    def _adjust_state_importance(self, polls, base_importance):
+        """adjust state importance based on state characteristics"""
+        importance = base_importance.clone()
+
+        # make swing states more important
+        for swing_state in self.state_characteristics['swing states']:
+            if abs(polls[swing_state]) < self.state_characteristics['competitive_threshold']:
+                importance[swing_state] *= 1.5 # 50% booost for competitive swing states
+        
+        for state_idx in range(len(polls)):
+            poll_value = polls[state_idx]
+
+            # base defense, important if a safe state is close to the threshold
+            if abs(poll_value) < self.state_characteristics['base_threshold']:
+                if poll_value > 0:
+                    importance[state_idx] *= 1.3 # 30% boost for safe states close to the threshold
+
+            #expanding opprotuninity, when a typical opposing state is close
+            elif abs(poll_value) < self.state_characteristics['competitive_threshold']:
+                importance[state_idx] *= 1.2 # 20% boost for expansion opprotuntiies
+
+        return importance
+
     # update policy
     def update(self, memory):
         # Monte Carlo estimate of rewards
