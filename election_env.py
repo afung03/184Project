@@ -19,13 +19,20 @@ class Voter():
     # return weighted difference between a platform and a voter's preferences
     def weighted_distance(self, platform):
         d = self.prefs - platform
-        return np.sqrt((self.weights*d*d).sum())
+        return np.sum(np.sqrt((self.weights*d*d)))
 
     def decision(self, platforms):
         # calculate difference between self and each politician's platform
         evaluate = np.vectorize(self.weighted_distance)
         # in event of a tie, voter will vote for the politician with a lower id (i.e. the one who's platform was passed first in platforms)
-        return np.argmin(evaluate(platforms))
+        evals = evaluate(platforms)
+        vote = np.argmin(evals)
+        # if lowest deviance within tolerance, vote for that candidate
+        if (evals[vote] < self.tol):
+            return vote
+        # refuses too vote if no platform within tolerance
+        else:
+            return -1
 
 
 # return a voter with uniform randomized weights (uniform [0,1)), tolerance (Normal [0,1) aroung tol_mean), and preferences (Normal [-1,1) around means[i]).
@@ -40,7 +47,11 @@ def normal_randomize_voter(P, tol_mean, means, weights_gen=np.random.default_rng
 
 # gym wrapper for the election environment
 class ElectoralCollege(gym.env):
-    def __init__(self, num_agents, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means):
+    def __init__(self, num_agents, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, T, ecvw=1, popw=0):
+        # weight for EC vote count in reward function
+        self.ecvw = ecvw
+        # weight for popular vote in reward function
+        self.popw = popw
         # number of policy issues
         self.P = P
         # number of agents
@@ -49,20 +60,106 @@ class ElectoralCollege(gym.env):
         self.policy_means = pol_means
         # list of states
         self.districts = []
+        # Time step
+        self.t = 0
+        # time horizon
+        self.T = T
+        # store candidate policies
         self.candidate_policies = np.array([candidate1_policy, candidate2_policy])
+        # number of voters
+        self.V = 0
+        # construct ec map
         for i in state_vals_list:
             voters_temp = []
+            # increase total num. voters
+            self.V += i[2]
+            # initialize voters in the state
             for j in range(i[2]):
                 voters_temp.append(normal_randomize_voter(P=self.P, means=self.policy_means))
             self.districts.append(temp = State(i[0], i[1], voters_temp))
 
+    def agent_reward(self, ecvs, pop_pct):
+        return self.ecvw * ecvs + self.popw * pop_pct
+
+
+    def _get_obs_rewards(self):
+        # number of electoral college votes gotten
+        ecvs = np.zeros(self.num_agents)
+        # percent of popular vote
+        pop_pct = np.zeros(self.num_agents)
+        # running list of votes per state (alphabetical order by state)
+        stat_pct = np.zeros((51,3))
+        # total pop vote
+        pop_tot = 0
+        # iterate over districts, adding up ecvs and pop. vote
+        dist_counter = 0
+        for i in self.districts:
+            # track candidate votes in state
+            cand_votes = np.zeros(self.num_agents)
+            # track total votes in state
+            state_vote = 0
+            # iterate over voters in state
+            for j in i.voters:
+                # voter decision
+                vote = j.decision(self.candidate_policies)
+                # if voter decided to vote (vote != -1)
+                if (vote >= 0):
+                    # track vote for state and popular
+                    cand_votes[vote] += 1
+                    pop_pct[vote] += 1
+                    # track total for pop vote and state vote
+                    pop_tot += 1
+                    state_vote += 1
+            # record state winner EC votes
+            ecvs[np.argmax(cand_votes)] += i.ecvs
+            # record state poll
+            stat_pct[dist_counter] = cand_votes/state_vote
+            dist_counter += 1
+
+        pop_pct = pop_pct / pop_tot
+
+        # each element of observations conatains: policy platform (P indices), state polls (51 indices), 
+        # national poll (1 index), time step (1 index) (in this order)
+        observations = []
+
+        rewards = np.zeros(self.num_agents)
+
+        for i in range(self.num_agents):
+            rewards[i] = self.agent_reward(ecvs[i], pop_pct[i])
+            ob = np.zeros(self.P + 53)
+            ob[0:self.P] = self.candidate_policies[i]
+            ob[self.P:self.P + 51] = np.flatten(stat_pct[:,i])
+            ob[-2] = pop_pct[i]
+            ob[-1] = self.t
+            observations.append(ob)
+
+        return observations, rewards
+        
+
+
     # actions currently must be passed as [index, amount] pairs which changes policy index by amount
     def step(self, action_list):
-        # change policy
-        for i in range(len(action_list)):
+        # change policies
+        for i in range(self.num_agents):
             self.candidate_policies[i][action_list[i[0]]] += action_list[i[1]]
-        reward = 0
-        ecvs = []
-        pop_pct = []
-        #for i in self.districts:
+        # increment time step
+        self.t += 1
+        # check if election day
+        terminated = self.T == self.t
+        # get new state
+        observations, rewards = self._get_obs_rewards()
+        # info is not used right now
+        info = 0
+
+        return observations, rewards, terminated, False, info
+    
+    # when resetting, you need to pass in the starting policies for each candidate in a list
+    def reset(self, init_policies):
+        self.t = 0
+        self.candidate_policies = init_policies
+        obs0, r = self._get_obs_rewards()
+        # info is not used right now
+        info = 0
+        return obs0, info
+
 
