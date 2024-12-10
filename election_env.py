@@ -40,9 +40,11 @@ def normal_randomize_voter(P, tol_mean, means, weights_gen=np.random.default_rng
 
 # gym wrapper for the election environment
 class ElectoralCollege(gym.env):
-    def __init__(self, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means):
+    def __init__(self, num_agents, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means):
         # number of policy issues
         self.P = P
+        # number of agents
+        self.num_agents = num_agents
         # mean from which voters are to be distributed
         self.policy_means = pol_means
         # list of states
