@@ -62,4 +62,5 @@ class ElectoralCollege(gym.env):
         reward = 0
         ecvs = []
         pop_pct = []
-        # for i in self.districts:
+        #for i in self.districts:
+
