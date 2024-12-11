@@ -159,13 +159,56 @@ class ElectoralCollege(gym.env):
 # return a voter with uniform randomized weights (uniform [0,1)), tolerance (Normal [0,1) aroung tol_mean), and preferences (Normal [0,10) around means[i]).
 def normal_randomize_voter(P, tol_mean, means):
     weights = np.random.default_rng().random(P)
+    # make weights sum to 1
+    weights = weights / np.sum(weights)
     temp_prefs = []
     tolerance = scipy.stats.truncnorm(0, 1, loc=tol_mean)
     for i in range(P):
-        # append truncated normal RV between [-1,1) with theproper mean as policy pref.
+        # append truncated normal RV between [0,10) with the proper mean as policy pref.
         temp_prefs.append(scipy.stats.truncnorm(0, 10, loc=means[i]))
     return Voter(temp_prefs, tolerance, weights)
 
+# single issue: returns a voter with weights overwhelmingly favoring one policy over others, but whos means are normally distributed
+def single_issue_voter(P, tol_mean, means):
+    # pick an issue uniform at random to care about more than the others
+    issue = np.random.randint(0,P)
+    weights = np.random.default_rng().random(P)
+    # the voter cares about their most important issue AT LEAST as much as all others combined (this might be too large)
+    weights[issue] = P - 1
+    # force weights to sum to 1
+    weights = weights / np.sum(weights)
+    temp_prefs = []
+    tolerance = scipy.stats.truncnorm(0, 1, loc=tol_mean)
+    for i in range(P):
+        # append truncated normal RV between [0,10) with the proper mean as policy pref.
+        temp_prefs.append(scipy.stats.truncnorm(0, 10, loc=means[i]))
+    return Voter(temp_prefs, tolerance, weights)
+
+# polarized voter: voters are 50/50 split on being polarized to one side or another on each issue. Assumes means are small.
+def polarized_voter(P, tol_mean, means):
+    weights = np.random.default_rng().random(P)
+    # make weights sum to 1
+    weights = weights / np.sum(weights)
+    temp_prefs = []
+    tolerance = scipy.stats.truncnorm(0, 1, loc=tol_mean)
+
+    # pick a side to be on for EVERY issue.
+    side = np.random.randint(0,2)
+    for i in range(P):
+        # append truncated normal RV between [0,10) with the proper mean as policy pref.
+        location = means[i]
+        if side == 1:
+            location = 10 - means[i]
+        temp_prefs.append(scipy.stats.truncnorm(0, 10, loc=location))
+    return Voter(temp_prefs, tolerance, weights)
+
+    
 
 # 2 candidate environment where voters have normal preferences with uniformly distributed weights
 normal_2cand_env = ElectoralCollege(num_agents = 2, voter_gen_func = normal_randomize_voter)
+
+# 2 candidate environment where voters disproportionately favor one issue (not all favor the same issue)
+single_issue_2cand_environment = ElectoralCollege(num_agents = 2, voter_gen_func = single_issue_voter)
+
+# 2 candidate environment where voters are polarized the same way on every issue (close to 0 or close to 10 on all policies)
+polarized_2cand_environment = ElectoralCollege(num_agents = 2, voter_gen_func = polarized_voter)
