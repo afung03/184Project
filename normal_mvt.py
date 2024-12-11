@@ -24,8 +24,7 @@ popw = .1
 
 environment = election_env.normal_2cand_env(candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, T, ecvw, popw)
 
-# TODO: add code which trains and then tests the learner on this environment, possibly adding a graph of the history
-# the training loop may have to include moves for the static learner, for whom the action will always be np.zeros(P)
+# TODO: make sure the code below works
 
 def train_normal():
     env = environment
@@ -50,7 +49,7 @@ def train_normal():
             actions, logprobs = mappo.select_actions(states)
 
             # I'm assuming actions returned a Torch tensor here...
-            actions_list = [actions.numpy, np.zeros(env.P)]
+            actions_list = [actions.numpy(), np.zeros(env.P)]
 
             # execute action in the environment
             next_states, rewards, done, _ = env.step(actions_list)
