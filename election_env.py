@@ -34,20 +34,10 @@ class Voter():
         else:
             return -1
 
-
-# return a voter with uniform randomized weights (uniform [0,1)), tolerance (Normal [0,1) aroung tol_mean), and preferences (Normal [-1,1) around means[i]).
-def normal_randomize_voter(P, tol_mean, means, weights_gen=np.random.default_rng()):
-    weights = weights_gen.random(P)
-    temp_prefs = []
-    tolerance = scipy.stats.truncnorm(0, 1, loc=tol_mean)
-    for i in range(P):
-        # append truncated normal RV between [-1,1) with theproper mean as policy pref.
-        temp_prefs.append(scipy.stats.truncnorm(-1, 1,loc=means[i]))
-    return Voter(temp_prefs, tolerance, weights)
-
 # gym wrapper for the election environment
 class ElectoralCollege(gym.env):
-    def __init__(self, num_agents, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, T, ecvw=1, popw=0):
+    # voter_gen_func takes P, mean for tolerance, and means for policies and outputs a voter instance
+    def __init__(self, num_agents, voter_gen_func, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, T, ecvw=1, popw=0):
         # weight for EC vote count in reward function
         self.ecvw = ecvw
         # weight for popular vote in reward function
@@ -68,6 +58,8 @@ class ElectoralCollege(gym.env):
         self.candidate_policies = np.array([candidate1_policy, candidate2_policy])
         # number of voters
         self.V = 0
+        # save function for voter generation
+        self.gen_v = voter_gen_func
         # construct ec map
         for i in state_vals_list:
             voters_temp = []
@@ -75,7 +67,7 @@ class ElectoralCollege(gym.env):
             self.V += i[2]
             # initialize voters in the state
             for j in range(i[2]):
-                voters_temp.append(normal_randomize_voter(P=self.P, means=self.policy_means))
+                voters_temp.append(self.gen_v(P=self.P, means=self.policy_means))
             self.districts.append(temp = State(i[0], i[1], voters_temp))
 
     def agent_reward(self, ecvs, pop_pct):
@@ -163,3 +155,17 @@ class ElectoralCollege(gym.env):
         return obs0, info
 
 
+
+# return a voter with uniform randomized weights (uniform [0,1)), tolerance (Normal [0,1) aroung tol_mean), and preferences (Normal [0,10) around means[i]).
+def normal_randomize_voter(P, tol_mean, means):
+    weights = np.random.default_rng().random(P)
+    temp_prefs = []
+    tolerance = scipy.stats.truncnorm(0, 1, loc=tol_mean)
+    for i in range(P):
+        # append truncated normal RV between [-1,1) with theproper mean as policy pref.
+        temp_prefs.append(scipy.stats.truncnorm(0, 10, loc=means[i]))
+    return Voter(temp_prefs, tolerance, weights)
+
+
+# 2 candidate environment where voters have normal preferences with uniformly distributed weights
+normal_2cand_env = ElectoralCollege(num_agents = 2, voter_gen_func = normal_randomize_voter)
