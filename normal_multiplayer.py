@@ -121,7 +121,7 @@ def plot_policy_evolution(policy_history, num_policies):
     plt.tight_layout()
     plt.show()
 
-def plot_performance_consistency(ec_votes_runs, popular_votes_runs):
+def plot_performance_consistency(popular_votes_runs):
     if len(popular_votes_runs) == 0:
         return
     num_runs = len(popular_votes_runs)
@@ -155,4 +155,4 @@ for _ in range(num_runs):
     pv, _ = train_normal()
     popular_votes_runs.append(pv)
 
-plot_performance_consistency([], popular_votes_runs)
+plot_performance_consistency(popular_votes_runs)

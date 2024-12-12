@@ -146,9 +146,9 @@ def plot_policy_evolution(policy_history, num_policies):
     plt.show()
 
 # performance consistency
-def plot_performance_consistency(ec_votes_runs, popular_votes_runs):
-    num_runs = len(ec_votes_runs)
-    num_episodes = len(ec_votes_runs[0])
+def plot_performance_consistency(popular_votes_runs):
+    num_runs = len(popular_votes_runs)
+    num_episodes = len(popular_votes_runs[0])
 
     fig, ax = plt.subplots(figsize=(10, 12))
 
@@ -181,7 +181,6 @@ plot_policy_evolution(policy_hist, P)
 
 # train over several runs and plot
 num_runs = 5
-ec_votes_runs = []
 popular_votes_runs = []
 
 for _ in range(num_runs):
@@ -189,4 +188,4 @@ for _ in range(num_runs):
     
     popular_votes_runs.append(popular_votes)
 
-plot_performance_consistency(ec_votes_runs, popular_votes_runs)
+plot_performance_consistency(popular_votes_runs)
