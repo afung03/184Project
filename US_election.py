@@ -4,7 +4,7 @@ import election_env
 # DC is included for total of 51 entries
 # EC vote data from https://www.archives.gov/electoral-college/allocation
 # State population data from https://www.federalregister.gov/documents/2024/03/29/2024-06666/estimates-of-the-voting-age-population-for-2023
-state_vals = [["Alabama", 9, 3977628], ["Alaska", 557899], ["Arizona", 5848310], ["Arkasas", 6, 2362124], ["California", 54, 30519524],
+state_vals = [["Alabama", 9, 3977628], ["Alaska", 557899], ["Arizona", 5848310], ["Arkansas", 6, 2362124], ["California", 54, 30519524],
                 ["Colorado", 10, 4662926], ["Connecticut", 7, 2894190], ["Delaware", 3, 819952], ["District of Columbia", 3, 552380], ["Florida", 30, 18229883],
                 ["Georgia", 16, 8490546], ["Hawaii", 4, 1141525], ["Idaho", 4, 1497384], ["Illinois", 19, 9844167], ["Indiana", 11, 5274945],
                 ["Iowa", 6, 2476882], ["Kansas", 6, 2246209], ["Kentucky", 8, 3509259], ["Louisiana", 8, 3506600], ["Maine", 4, 1146670],

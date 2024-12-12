@@ -206,12 +206,3 @@ def polarized_voter(P, tol_mean, means):
     return Voter(temp_prefs, tolerance, weights)
 
     
-
-# 2 candidate environment where voters have normal preferences with uniformly distributed weights
-normal_2cand_env = ElectoralCollege(num_agents = 2, voter_gen_func = normal_randomize_voter)
-
-# 2 candidate environment where voters disproportionately favor one issue (not all favor the same issue)
-single_issue_2cand_env = ElectoralCollege(num_agents = 2, voter_gen_func = single_issue_voter)
-
-# 2 candidate environment where voters are polarized the same way on every issue (close to 0 or close to 10 on all policies)
-polarized_2cand_env = ElectoralCollege(num_agents = 2, voter_gen_func = polarized_voter)

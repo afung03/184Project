@@ -4,6 +4,7 @@ import scipy
 import election_env
 import ppo_algo as alg
 import US_election as data
+import torch
 
 # sets up an election between our learner and a static dummy opponent using MVT
 
@@ -22,7 +23,19 @@ T = 1000
 ecvw = 1
 popw = .1
 
-environment = election_env.normal_2cand_env(candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, tol_mean, T, ecvw, popw)
+environment = election_env.ElectoralCollege(
+    num_agents=2,
+    voter_gen_func=election_env.normal_randomize_voter,
+    candidate1_policy=candidate1_policy,
+    candidate2_policy=candidate2_policy,
+    state_vals_list=state_vals_list,
+    P=P,
+    pol_means=pol_means,
+    tol_mean=tol_mean,
+    T=T,
+    ecvw=ecvw,
+    popw=popw
+)
 
 # TODO: make sure the code below works
 
@@ -49,7 +62,16 @@ def train_normal():
             actions, logprobs = mappo.select_actions(states)
 
             # I'm assuming actions returned a Torch tensor here...
-            actions_list = [actions[0].numpy(), actions[1].numpy()]
+            a0 = int(actions[0])
+            policy_idx0 = a0 // 2
+            direction0 = 0.1 if a0 % 2 == 0 else -0.1
+
+            a1 = int(actions[1])
+            policy_idx1 = a1 // 2
+            direction1 = 0.1 if a1 % 2 == 0 else -0.1
+
+            actions_list = [[policy_idx0, direction0],
+                            [policy_idx1, direction1]]
 
             # execute action in the environment
             next_states, rewards, done, _ = env.step(actions_list)
@@ -57,7 +79,7 @@ def train_normal():
             for i in range(2):
                 # store transition in memory
                 memories[i].states.append(states[i])
-                memories[i].actions.append(actions[i])
+                memories[i].actions.append(torch.tensor([actions[i]]))
                 memories[i].logprobs.append(logprobs[i])
                 memories[i].rewards.append(rewards[i])
                 memories[i].is_terminals.append(done)

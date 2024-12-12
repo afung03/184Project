@@ -5,6 +5,7 @@ import election_env
 import ppo_algo as alg
 import US_election as data
 import matplotlib.pyplot as plt
+import torch
 
 # sets up an election between our learner and a static dummy opponent using MVT
 
@@ -24,7 +25,19 @@ T = 1000
 ecvw = 1
 popw = .1
 
-environment = election_env.polarized_2cand_env(candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, tol_mean, T, ecvw, popw)
+environment = election_env.ElectoralCollege(
+    num_agents=2,
+    voter_gen_func=election_env.polarized_voter,
+    candidate1_policy=candidate1_policy,
+    candidate2_policy=candidate2_policy,
+    state_vals_list=state_vals_list,
+    P=P,
+    pol_means=pol_means,
+    tol_mean=tol_mean,
+    T=T,
+    ecvw=ecvw,
+    popw=popw
+)
 
 # TODO: make sure the code below works
 
@@ -55,13 +68,16 @@ def train_normal():
             actions, logprobs = mappo.select_actions(states)
 
             # I'm assuming actions returned a Torch tensor here...
-            actions_list = [actions.numpy(), np.zeros(env.P)]
+            a = int(actions[0])
+            policy_idx = a // 2
+            direction = 0.1 if a % 2 == 0 else -0.1
+            actions_list = [[policy_idx, direction], [0,0]]
 
             # execute action in the environment
             next_states, rewards, done, _ = env.step(actions_list)
 
             memories.states.append(states[0])
-            memories.actions.append(actions[0])
+            memories.actions.append(torch.tensor([actions[0]]))
             memories.logprobs.append(logprobs[0])
             memories.rewards.append(rewards[0])
             memories.is_terminals.append(done)
