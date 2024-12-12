@@ -213,7 +213,7 @@ class MAPPO:
             action, log_prob = self._select_action(state, i)
 
             actions.append(action)
-            log_probs.append(log_probs)
+            log_probs.append(log_prob)
 
         return actions, log_probs
 

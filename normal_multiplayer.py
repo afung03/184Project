@@ -4,7 +4,8 @@ import scipy
 import election_env
 import ppo_algo as alg
 import US_election as data
-
+import torch
+import matplotlib.pyplot as plt
 # sets up an election between our learner and a static dummy opponent using MVT
 
 P = 5
@@ -22,7 +23,19 @@ T = 1000
 ecvw = 1
 popw = .1
 
-environment = election_env.ElectoralCollege(2, election_env.normal_randomize_voter, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, tol_mean, T, ecvw, popw)
+environment = election_env.ElectoralCollege(
+    num_agents=2,
+    voter_gen_func=election_env.normal_randomize_voter,
+    candidate1_policy=candidate1_policy,
+    candidate2_policy=candidate2_policy,
+    state_vals_list=state_vals_list,
+    P=P,
+    pol_means=pol_means,
+    tol_mean=tol_mean,
+    T=T,
+    ecvw=ecvw,
+    popw=popw
+)
 
 # TODO: make sure the code below works
 
@@ -36,8 +49,9 @@ def train_normal():
     memories = [alg.Memory() for _ in range(2)]
 
     # TODO: update to desired numbers
-    max_episodes = 1000
-
+    max_episodes = 100
+    popular_votes_history = np.zeros((2, max_episodes))
+    policy_history = []
     # train for up to max number of episodes
     for episode in range(max_episodes):
         # reset environment at start of each episode
@@ -49,7 +63,16 @@ def train_normal():
             actions, logprobs = mappo.select_actions(states)
 
             # I'm assuming actions returned a Torch tensor here...
-            actions_list = [actions[0].numpy(), actions[1].numpy()]
+            a0 = int(actions[0])
+            policy_idx0 = a0 // 2
+            direction0 = 0.1 if a0 % 2 == 0 else -0.1
+
+            a1 = int(actions[1])
+            policy_idx1 = a1 // 2
+            direction1 = 0.1 if a1 % 2 == 0 else -0.1
+
+            actions_list = [[policy_idx0, direction0],
+                            [policy_idx1, direction1]]
 
             # execute action in the environment
             next_states, rewards, done, _ = env.step(actions_list)
@@ -57,7 +80,7 @@ def train_normal():
             for i in range(2):
                 # store transition in memory
                 memories[i].states.append(states[i])
-                memories[i].actions.append(actions[i])
+                memories[i].actions.append(torch.tensor([actions[i]]))
                 memories[i].logprobs.append(logprobs[i])
                 memories[i].rewards.append(rewards[i])
                 memories[i].is_terminals.append(done)
@@ -69,8 +92,76 @@ def train_normal():
             if done:
                 break
         
-        # update policy after episode and clear memory for next episode
         mappo.update(memories)
-        
         for memory in memories:
             memory.clear_memory()
+
+        observations, _ = env._get_obs_rewards()
+        policy_history.append(observations[0][0:P])
+        popular_votes_history[0, episode] = observations[0][-2]
+        popular_votes_history[1, episode] = observations[1][-2]
+
+    return popular_votes_history, policy_history
+
+def plot_election_results(popular_votes):
+    fig, ax = plt.subplots(figsize=(10, 12))
+    episodes = range(popular_votes.shape[1])
+    ax.plot(episodes, popular_votes[0], label='Candidate 1')
+    ax.plot(episodes, popular_votes[1], label='Candidate 2')
+    ax.set_xlabel('Episode')
+    ax.set_ylabel('Popular Vote Percentage')
+    ax.set_title('Popular Vote Percentage over Episodes (Normal Multiplayer)')
+    ax.legend()
+    ax.grid(True)
+    plt.tight_layout()
+    plt.show()
+
+def plot_policy_evolution(policy_history, num_policies):
+    fig, ax = plt.subplots(figsize=(10, 12))
+    episodes = range(len(policy_history))
+    for i in range(num_policies):
+        policy_vals = [episode[i] for episode in policy_history]
+        ax.plot(episodes, policy_vals, label=f'Policy {i+1}')
+    ax.set_xlabel('Episode')
+    ax.set_ylabel('Policy Position')
+    ax.set_title('Policy Evolution over Episodes (Normal Multiplayer)')
+    ax.legend()
+    ax.grid(True)
+    plt.tight_layout()
+    plt.show()
+
+def plot_performance_consistency(ec_votes_runs, popular_votes_runs):
+    if len(popular_votes_runs) == 0:
+        return
+    num_runs = len(popular_votes_runs)
+    num_episodes = popular_votes_runs[0].shape[1]
+
+    fig, ax = plt.subplots(figsize=(10, 12))
+    for run in range(num_runs):
+        ax.plot(range(num_episodes), popular_votes_runs[run][0], alpha=0.3, color='green')
+    mean_line = np.mean([run[0] for run in popular_votes_runs], axis=0)
+    std_dev = np.std([run[0] for run in popular_votes_runs], axis=0)
+    ax.plot(range(num_episodes), mean_line, color='green', label='Candidate 1 Mean')
+    ax.fill_between(range(num_episodes),
+                    mean_line - std_dev,
+                    mean_line + std_dev,
+                    alpha=0.2, color='green')
+    ax.set_xlabel('Episode')
+    ax.set_ylabel('Popular Vote Share (%)')
+    ax.set_title('Popular Vote Share Consistency Across Runs (Normal Multiplayer)')
+    ax.legend()
+    ax.grid(True)
+    plt.tight_layout()
+    plt.show()
+
+popular_votes, policy_hist = train_normal()
+plot_election_results(popular_votes)
+plot_policy_evolution(policy_hist, P)
+
+num_runs = 2
+popular_votes_runs = []
+for _ in range(num_runs):
+    pv, _ = train_normal()
+    popular_votes_runs.append(pv)
+
+plot_performance_consistency([], popular_votes_runs)
