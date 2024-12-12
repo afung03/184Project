@@ -66,8 +66,7 @@ def train_normal():
             # select an action, cutting off candidate2 since they ar static
             actions, logprobs = mappo.select_actions([states[0]])
 
-            # I'm assuming actions returned a Torch tensor here...
-
+            # second agent is static
             actions_list = [np.array(actions), np.zeros(env.P)]
             '''
             a = int(actions[0])
@@ -81,7 +80,7 @@ def train_normal():
             next_states, rewards, done, _, _ = env.step(actions_list)
 
             memories.states.append(states[0])
-            memories.actions.append(torch.tensor([actions[0]]))
+            memories.actions.append(torch.from_numpy([actions[0]]).float())
             memories.logprobs.append(logprobs[0])
             memories.rewards.append(rewards[0])
             memories.is_terminals.append(done)

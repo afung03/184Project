@@ -67,11 +67,8 @@ def train_normal():
             # select an action
             actions, logprobs = mappo.select_actions(states)
 
-            # I'm assuming actions returned a Torch tensor here...
-            a = int(actions[0])
-            policy_idx = a // 2
-            direction = 0.1 if a % 2 == 0 else -0.1
-            actions_list = [[policy_idx, direction], [0,0]]
+            # second agent is static
+            actions_list = [np.array(actions), np.zeros(env.P)]
 
             # execute action in the environment
             next_states, rewards, done, _ = env.step(actions_list)

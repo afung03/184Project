@@ -142,6 +142,9 @@ class ElectoralCollege(gym.Env):
         # print(action_list)
         for i in range(self.num_agents):
             self.candidate_policies[i] += action_list[i]
+            # clip policies to be within [0, 10] range
+            self.candidate_policies[i] = np.clip(self.candidate_policies[i], 0, 10)
+
         # increment time step
         self.t += 1
         # check if election day

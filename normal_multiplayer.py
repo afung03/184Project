@@ -62,17 +62,8 @@ def train_normal():
             # select an action
             actions, logprobs = mappo.select_actions(states)
 
-            # I'm assuming actions returned a Torch tensor here...
-            a0 = int(actions[0])
-            policy_idx0 = a0 // 2
-            direction0 = 0.1 if a0 % 2 == 0 else -0.1
-
-            a1 = int(actions[1])
-            policy_idx1 = a1 // 2
-            direction1 = 0.1 if a1 % 2 == 0 else -0.1
-
-            actions_list = [[policy_idx0, direction0],
-                            [policy_idx1, direction1]]
+            # both agents make continuous changes
+            actions_list = [actions[0], actions[1]]
 
             # execute action in the environment
             next_states, rewards, done, _ = env.step(actions_list)
@@ -80,7 +71,7 @@ def train_normal():
             for i in range(2):
                 # store transition in memory
                 memories[i].states.append(states[i])
-                memories[i].actions.append(torch.tensor([actions[i]]))
+                memories[i].actions.append([actions[i]])
                 memories[i].logprobs.append(logprobs[i])
                 memories[i].rewards.append(rewards[i])
                 memories[i].is_terminals.append(done)

@@ -24,8 +24,8 @@ class ActorCritic(nn.Module):
             nn.ReLU(),
             # output layer
             nn.Linear(64, action_dim),
-            # get probs using Softmax
-            nn.Softmax(dim=-1)
+            # output in [-1, 1] range
+            nn.Tanh()
         )
 
         self.actor_logstd = nn.Parameter(torch.zeros(1, action_dim))
@@ -57,9 +57,11 @@ class ActorCritic(nn.Module):
         state_polls, policy_positions, time_step = self.parse_state(state)
         
         action_probs = self.actor(state)
+        action_logstd = self.actor_logstd.expand_as(action_probs)
+        action_std = torch.exp(action_logstd)
         state_value = self.critic(state)
         
-        return action_probs, state_value
+        return action_probs, action_std, state_value
 
 
 # implement centralized critic for MAPPO
@@ -235,7 +237,7 @@ class MAPPO:
             state_importance = state_adjusted_importance / state_adjusted_importance.sum()
 
             # get action probs from old policy
-            action_probs, _ = self.old_policies[agent](state)
+            action_probs, action_std, _ = self.old_policies[agent](state)
 
             # weight actions on state importance
             weighted_probs = action_probs * (1 + state_importance.mean())
@@ -256,13 +258,16 @@ class MAPPO:
 
             # create categorical distribution and sample action from dist
             # print(weighted_probs)
-            dist = Categorical(weighted_probs)
+            dist = torch.distributions.Normal(weighted_probs, action_std)
             action = dist.sample()
 
             # compute log probability of action
-            action_logprob = dist.log_prob(action)
+            action_logprob = dist.log_prob(action).sum()
 
-        return action.item(), action_logprob.item()
+            # scale action from [-1, 1] to [-2, 2] for policy changes
+            action = action * 2
+
+        return action.numpy(), action_logprob.item()
     
     def _get_potential_change(self, action_idx, current_positions):
         """Calculate potential policy change for an action"""
@@ -336,10 +341,10 @@ class MAPPO:
         # optimize policy for K epochs
         for _ in range(self.K_epochs):
             # evaluate old actions and values
-            action_probs, state_values = self.policies[agent](old_states)
-            dist = Categorical(action_probs)
-            action_logprobs = dist.log_prob(old_actions)
-            dist_entropy = dist.entropy()
+            action_probs, action_stds, state_values = self.policies[agent](old_states)
+            dist = torch.distributions.Normal(action_probs, action_stds)
+            action_logprobs = dist.log_prob(old_actions).sum(dim=1)
+            dist_entropy = dist.entropy().sum(dim=1)
             state_values = state_values.squeeze()
 
             # find ratio (pi_theta / pi_theta_old)
