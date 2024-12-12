@@ -18,12 +18,12 @@ candidate2_policy = np.array(pol_means)
 state_vals_list = data.state_vals
 
 # initial params I just made up, feel free to change
-
+tol_mean = 50
 T = 1000
 ecvw = 1
 popw = .1
 
-environment = election_env.normal_2cand_env(candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, T, ecvw, popw)
+environment = election_env.normal_2cand_env(candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, tol_mean, T, ecvw, popw)
 
 # TODO: make sure the code below works
 

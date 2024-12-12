@@ -37,7 +37,7 @@ class Voter():
 # gym wrapper for the election environment
 class ElectoralCollege(gym.env):
     # voter_gen_func takes P, mean for tolerance, and means for policies and outputs a voter instance
-    def __init__(self, num_agents, voter_gen_func, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, T, ecvw=1, popw=0):
+    def __init__(self, num_agents, voter_gen_func, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, tol_mean, T, ecvw=1, popw=0):
         # weight for EC vote count in reward function
         self.ecvw = ecvw
         # weight for popular vote in reward function
@@ -48,6 +48,8 @@ class ElectoralCollege(gym.env):
         self.num_agents = num_agents
         # mean from which voters are to be distributed
         self.policy_means = pol_means
+        # mean from which voter tolerances are drawn
+        self.tol_mean = tol_mean
         # list of states
         self.districts = []
         # Time step
@@ -67,7 +69,7 @@ class ElectoralCollege(gym.env):
             self.V += i[2]
             # initialize voters in the state
             for j in range(i[2]):
-                voters_temp.append(self.gen_v(P=self.P, means=self.policy_means))
+                voters_temp.append(self.gen_v(P=self.P, tol_mean=self.tol_mean, means=self.policy_means))
             self.districts.append(temp = State(i[0], i[1], voters_temp))
 
     def agent_reward(self, ecvs, pop_pct):
@@ -162,7 +164,8 @@ def normal_randomize_voter(P, tol_mean, means):
     # make weights sum to 1
     weights = weights / np.sum(weights)
     temp_prefs = []
-    tolerance = scipy.stats.truncnorm(0, 1, loc=tol_mean)
+    # the max weighted distance a politician can be from a voter is 100
+    tolerance = scipy.stats.truncnorm(0, 100, loc=tol_mean)
     for i in range(P):
         # append truncated normal RV between [0,10) with the proper mean as policy pref.
         temp_prefs.append(scipy.stats.truncnorm(0, 10, loc=means[i]))
@@ -178,7 +181,7 @@ def single_issue_voter(P, tol_mean, means):
     # force weights to sum to 1
     weights = weights / np.sum(weights)
     temp_prefs = []
-    tolerance = scipy.stats.truncnorm(0, 1, loc=tol_mean)
+    tolerance = scipy.stats.truncnorm(0, 100, loc=tol_mean)
     for i in range(P):
         # append truncated normal RV between [0,10) with the proper mean as policy pref.
         temp_prefs.append(scipy.stats.truncnorm(0, 10, loc=means[i]))
@@ -190,7 +193,7 @@ def polarized_voter(P, tol_mean, means):
     # make weights sum to 1
     weights = weights / np.sum(weights)
     temp_prefs = []
-    tolerance = scipy.stats.truncnorm(0, 1, loc=tol_mean)
+    tolerance = scipy.stats.truncnorm(0, 100, loc=tol_mean)
 
     # pick a side to be on for EVERY issue.
     side = np.random.randint(0,2)
