@@ -12,30 +12,35 @@ class State():
 
 class Voter():
     def __init__(self, prefs, tol, w):
-        self.prefs = prefs
+        self.prefs = np.array(prefs)
         self.tolerance = tol
         self.weights = w
     
     # return weighted difference between a platform and a voter's preferences
     def weighted_distance(self, platform):
+        assert(len(platform) == 5)
         d = self.prefs - platform
         return np.sum(np.sqrt((self.weights*d*d)))
 
     def decision(self, platforms):
         # calculate difference between self and each politician's platform
-        evaluate = np.vectorize(self.weighted_distance)
+        # l = len(platforms)
+        evals = np.zeros(2)
+        for i in range(2):
+            evals[i] = self.weighted_distance(platforms[i])
         # in event of a tie, voter will vote for the politician with a lower id (i.e. the one who's platform was passed first in platforms)
-        evals = evaluate(platforms)
+        assert(len(evals == 2))
         vote = np.argmin(evals)
+        assert(vote <=1)
         # if lowest deviance within tolerance, vote for that candidate
-        if (evals[vote] < self.tol):
+        if (evals[vote] < self.tolerance):
             return vote
         # refuses too vote if no platform within tolerance
         else:
             return -1
 
 # gym wrapper for the election environment
-class ElectoralCollege(gym.env):
+class ElectoralCollege(gym.Env):
     # voter_gen_func takes P, mean for tolerance, and means for policies and outputs a voter instance
     def __init__(self, num_agents, voter_gen_func, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, tol_mean, T, ecvw=1, popw=0):
         # weight for EC vote count in reward function
@@ -70,7 +75,7 @@ class ElectoralCollege(gym.env):
             # initialize voters in the state
             for j in range(i[2]):
                 voters_temp.append(self.gen_v(P=self.P, tol_mean=self.tol_mean, means=self.policy_means))
-            self.districts.append(temp = State(i[0], i[1], voters_temp))
+            self.districts.append(State(i[0], i[1], voters_temp))
 
     def agent_reward(self, ecvs, pop_pct):
         return self.ecvw * ecvs + self.popw * pop_pct
@@ -82,7 +87,7 @@ class ElectoralCollege(gym.env):
         # percent of popular vote
         pop_pct = np.zeros(self.num_agents)
         # running list of votes per state (alphabetical order by state)
-        stat_pct = np.zeros((51,3))
+        stat_pct = np.zeros((51,2))
         # total pop vote
         pop_tot = 0
         # iterate over districts, adding up ecvs and pop. vote
@@ -112,7 +117,7 @@ class ElectoralCollege(gym.env):
 
         pop_pct = pop_pct / pop_tot
 
-        # each element of observations conatains: policy platform (P indices), state polls (51 indices), 
+        # each element of observations conatains: state polls (51 indices), policy platform (P indices),
         # national poll (1 index), time step (1 index) (in this order)
         observations = []
 
@@ -121,8 +126,8 @@ class ElectoralCollege(gym.env):
         for i in range(self.num_agents):
             rewards[i] = self.agent_reward(ecvs[i], pop_pct[i])
             ob = np.zeros(self.P + 53)
-            ob[0:self.P] = self.candidate_policies[i]
-            ob[self.P:self.P + 51] = np.flatten(stat_pct[:,i])
+            ob[0:51] = stat_pct[:,i].flatten()
+            ob[51:51 + self.P] = self.candidate_policies[i]
             ob[-2] = pop_pct[i]
             ob[-1] = self.t
             observations.append(ob)
@@ -134,8 +139,9 @@ class ElectoralCollege(gym.env):
     # actions currently must be passed as [index, amount] pairs which changes policy index by amount
     def step(self, action_list):
         # change policies
+        # print(action_list)
         for i in range(self.num_agents):
-            self.candidate_policies[i][action_list[i[0]]] += action_list[i[1]]
+            self.candidate_policies[i] += action_list[i]
         # increment time step
         self.t += 1
         # check if election day
@@ -165,10 +171,10 @@ def normal_randomize_voter(P, tol_mean, means):
     weights = weights / np.sum(weights)
     temp_prefs = []
     # the max weighted distance a politician can be from a voter is 100
-    tolerance = scipy.stats.truncnorm(0, 100, loc=tol_mean)
+    tolerance = scipy.stats.truncnorm.rvs(0, 100, loc=tol_mean)
     for i in range(P):
         # append truncated normal RV between [0,10) with the proper mean as policy pref.
-        temp_prefs.append(scipy.stats.truncnorm(0, 10, loc=means[i]))
+        temp_prefs.append(scipy.stats.truncnorm.rvs(0, 10, loc=means[i]))
     return Voter(temp_prefs, tolerance, weights)
 
 # single issue: returns a voter with weights overwhelmingly favoring one policy over others, but whos means are normally distributed
@@ -181,10 +187,10 @@ def single_issue_voter(P, tol_mean, means):
     # force weights to sum to 1
     weights = weights / np.sum(weights)
     temp_prefs = []
-    tolerance = scipy.stats.truncnorm(0, 100, loc=tol_mean)
+    tolerance = scipy.stats.truncnorm.rvs(0, 100, loc=tol_mean)
     for i in range(P):
         # append truncated normal RV between [0,10) with the proper mean as policy pref.
-        temp_prefs.append(scipy.stats.truncnorm(0, 10, loc=means[i]))
+        temp_prefs.append(scipy.stats.truncnorm.rvs(0, 10, loc=means[i]))
     return Voter(temp_prefs, tolerance, weights)
 
 # polarized voter: voters are 50/50 split on being polarized to one side or another on each issue. Assumes means are small.
@@ -193,7 +199,7 @@ def polarized_voter(P, tol_mean, means):
     # make weights sum to 1
     weights = weights / np.sum(weights)
     temp_prefs = []
-    tolerance = scipy.stats.truncnorm(0, 100, loc=tol_mean)
+    tolerance = scipy.stats.truncnorm.rvs(0, 100, loc=tol_mean)
 
     # pick a side to be on for EVERY issue.
     side = np.random.randint(0,2)
@@ -202,16 +208,5 @@ def polarized_voter(P, tol_mean, means):
         location = means[i]
         if side == 1:
             location = 10 - means[i]
-        temp_prefs.append(scipy.stats.truncnorm(0, 10, loc=location))
+        temp_prefs.append(scipy.stats.truncnorm.rvs(0, 10, loc=location))
     return Voter(temp_prefs, tolerance, weights)
-
-    
-
-# 2 candidate environment where voters have normal preferences with uniformly distributed weights
-normal_2cand_env = ElectoralCollege(num_agents = 2, voter_gen_func = normal_randomize_voter)
-
-# 2 candidate environment where voters disproportionately favor one issue (not all favor the same issue)
-single_issue_2cand_env = ElectoralCollege(num_agents = 2, voter_gen_func = single_issue_voter)
-
-# 2 candidate environment where voters are polarized the same way on every issue (close to 0 or close to 10 on all policies)
-polarized_2cand_env = ElectoralCollege(num_agents = 2, voter_gen_func = polarized_voter)

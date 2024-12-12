@@ -24,7 +24,7 @@ T = 1000
 ecvw = 1
 popw = .1
 
-environment = election_env.polarized_2cand_env(candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, tol_mean, T, ecvw, popw)
+environment = election_env.polarized_2cand_env(2, election_env.polarized_voter, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, tol_mean, T, ecvw, popw)
 
 # TODO: make sure the code below works
 

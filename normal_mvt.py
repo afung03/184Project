@@ -10,12 +10,12 @@ import matplotlib.pyplot as plt
 
 P = 5
 # Yeah yeah this is lazy feel free to change
-pol_means = [1,3,5,7,9]
+pol_means = [1.,3.,5.,7.,9.]
 # learner's policy starts out random, the learner is candidate1
 candidate1_policy = np.random.default_rng().random(P) * 10
 # candidate2 is the static MVT dummy
 candidate2_policy = np.array(pol_means)
-state_vals_list = data.state_vals
+state_vals_list = data.lower_voter_state_vals
 
 # initial params I just made up, feel free to change
 tol_mean = 50
@@ -23,7 +23,7 @@ T = 1000
 ecvw = 1
 popw = .1
 
-environment = election_env.normal_2cand_env(candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, tol_mean, T, ecvw, popw)
+environment = election_env.ElectoralCollege(2, election_env.normal_randomize_voter, candidate1_policy, candidate2_policy, state_vals_list, P, pol_means, tol_mean, T, ecvw, popw)
 
 # TODO: make sure the code below works
 
@@ -46,18 +46,18 @@ def train_normal():
     # train for up to max number of episodes
     for episode in range(max_episodes):
         # reset environment at start of each episode
-        states = env.reset([candidate1_policy, candidate2_policy])[0][0]
+        states = env.reset([candidate1_policy, candidate2_policy])[0]
 
         # conduct policy for up to max number of episodes
         for timestep in range(env.T):
-            # select an action
-            actions, logprobs = mappo.select_actions(states)
+            # select an action, cutting off candidate2 since they ar static
+            actions, logprobs = mappo.select_actions([states[0]])
 
             # I'm assuming actions returned a Torch tensor here...
-            actions_list = [actions.numpy(), np.zeros(env.P)]
+            actions_list = [np.array(actions), np.zeros(env.P)]
 
             # execute action in the environment
-            next_states, rewards, done, _ = env.step(actions_list)
+            next_states, rewards, done, _, _ = env.step(actions_list)
 
             memories.states.append(states[0])
             memories.actions.append(actions[0])

@@ -1,0 +1,3 @@
+Current changes from the proposal:
+
+ISSUE: learner seems to be taking an action which is a single array...

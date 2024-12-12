@@ -222,7 +222,7 @@ class MAPPO:
         # disable gradient calculation
         with torch.no_grad():
             # convert state to tensor
-            state = torch.FloatTensor(state)
+            state = torch.from_numpy(state).float()
 
             # calculate state importance
             state_polls = state[:51]
@@ -235,11 +235,12 @@ class MAPPO:
             state_importance = state_adjusted_importance / state_adjusted_importance.sum()
 
             # get action probs from old policy
-            action_probs, _ = self.policy_old(state)
+            action_probs, _ = self.old_policies[agent](state)
 
             # weight actions on state importance
             weighted_probs = action_probs * (1 + state_importance.mean())
             weighted_probs = weighted_probs / weighted_probs.sum()
+            # print(weighted_probs)
 
             # Get current policy positions
             _, policy_positions, _ = self.policies[agent].parse_state(state)
@@ -254,6 +255,7 @@ class MAPPO:
             weighted_probs = weighted_probs / weighted_probs.sum()
 
             # create categorical distribution and sample action from dist
+            # print(weighted_probs)
             dist = Categorical(weighted_probs)
             action = dist.sample()
 
