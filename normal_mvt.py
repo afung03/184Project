@@ -50,18 +50,19 @@ def train_normal():
     memories = [alg.Memory()]
 
     # TODO: update to desired numbers
-    max_episodes = 100
+    max_episodes = 1
 
     # init tracking vars to use in visualization
     popular_votes_history = np.zeros((2, max_episodes))
     policy_history = []
-    print("Environment set up, beginning episode loop.")
+    #print("Environment set up, beginning episode loop.")
     # train for up to max number of episodes
     for episode in range(max_episodes):
         # reset environment at start of each episode
         states = env.reset([candidate1_policy, candidate2_policy])[0]
 
         # conduct policy for up to max number of episodes
+        #print("begin simulation")
         for timestep in range(env.T):
             # select an action, cutting off candidate2 since they are static
             actions, logprobs = mappo.select_actions([states[0]])
@@ -69,9 +70,10 @@ def train_normal():
             # second agent is static
             actions_list = [np.array(actions), np.zeros(env.P)]
 
+            # step appears to be taking a LONG time
+
             # execute action in the environment
             next_states, rewards, done, _, _ = env.step(actions_list)
-
             # env returns 2 states but we only need the first one
             memories[0].states.append(torch.from_numpy(states[0]).float())
             memories[0].actions.append(torch.from_numpy(actions[0]).float())
@@ -85,6 +87,8 @@ def train_normal():
             # end episode if terminal
             if done:
                 break
+
+        #("begin get obs step")
         
         # get observations for each episode
         observations, _ = env._get_obs_rewards()
@@ -94,14 +98,15 @@ def train_normal():
         popular_votes_history[0][episode] = observations[0][-2]
         popular_votes_history[1][episode] = observations[1][-2]
 
+        #print("begin update step")
         # update policy after episode and clear memory for next episode
         mappo.update(memories)
-        
+        #print("begin clear memories step")
         for memory in memories:
             memory.clear_memory()
 
-        if episode % 10 == 0:
-            print(f"Episode {episode} complete")
+        # if episode % 10 == 0:
+        #print(f"Episode {episode} complete")
 
     return popular_votes_history, policy_history
 
