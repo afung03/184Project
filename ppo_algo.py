@@ -241,23 +241,35 @@ class MAPPO:
 
             # weight actions on state importance
             weighted_probs = action_probs * (1 + state_importance.mean())
-            weighted_probs = weighted_probs / weighted_probs.sum()
-            # print(weighted_probs)
+            assert not torch.isinf(weighted_probs).any()
+            # prevent exploding gradient
 
+            #weighted_probs = weighted_probs / weighted_probs.sum()
+            # replaced regularization with softmax to account for sum of weights being 0
+            softmax = nn.Softmax(dim=0)
+            weighted_probs = softmax(weighted_probs)
+
+            # Becoming inf????
+            assert not torch.isinf(weighted_probs).any()
             # Get current policy positions
             _, policy_positions, _ = self.policies[agent].parse_state(state)
-        
+
             # Modify probabilities based on potential policy changes
             for i, prob in enumerate(weighted_probs):
                 potential_change = self._get_potential_change(i, policy_positions)
                 if potential_change > self.max_policy_change:
                     weighted_probs[i] *= 0.1  # Reduce probability of large changes
-                
+            assert not torch.isinf(weighted_probs).any()
             # Normalize probabilities
-            weighted_probs = weighted_probs / weighted_probs.sum()
+            # replaced regularization with softmax to account for sum of weights being 0
+            weighted_probs = softmax(weighted_probs)
 
+
+            assert not torch.isinf(weighted_probs).any()
+            assert not torch.isnan(weighted_probs).any()
+            assert not torch.isnan(action_std).any()
             # create categorical distribution and sample action from dist
-            # print(weighted_probs)
+            # note: getting some numerical instability around weighted probs being all nan
             dist = torch.distributions.Normal(weighted_probs, action_std)
             action = dist.sample()
 

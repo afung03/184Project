@@ -19,4 +19,4 @@ state_vals = [["Alabama", 9, 3977628], ["Alaska", 3, 557899], ["Arizona",11, 584
 lower_voter_state_vals = state_vals
 
 for i in lower_voter_state_vals:
-    i[2] = i[2] // 10000
+    i[2] = round(i[2] / 100000)

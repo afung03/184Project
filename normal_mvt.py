@@ -32,7 +32,7 @@ state_vals_list = data.lower_voter_state_vals
 tol_mean = 100
 T = 100
 ecvw = 1
-popw = .1
+popw = 100
 
 environment = election_env.ElectoralCollege(
     num_agents=2,
@@ -60,10 +60,11 @@ def train_normal():
     # only using one memory instance since candidate2 is static
     memories = [alg.Memory()]
 
-    max_episodes = 5
+    max_episodes = 15
     popular_votes_history = np.zeros((2, max_episodes))
     ec_votes_history = np.zeros((2, max_episodes))
     policy_history = []
+    reward_history = np.zeros(max_episodes)
     print("Starting training...")
     for episode in range(max_episodes):
         # reset environment at start of each episode
@@ -89,6 +90,8 @@ def train_normal():
             memories[0].rewards.append(rewards[0])
             memories[0].is_terminals.append(done)
 
+            reward_history[episode] += rewards[0]
+
             # move to next state
             states = next_states
 
@@ -107,7 +110,6 @@ def train_normal():
         popular_votes_history[1, episode] = observations[1][-3]
         ec_votes_history[0, episode] = observations[0][-2]
         ec_votes_history[1, episode] = observations[1][-2]
-
         #print("begin update step")
         # update policy after episode and clear memory for next episode
         mappo.update(memories)
@@ -118,7 +120,7 @@ def train_normal():
 
 
     print("Training complete!")
-    return popular_votes_history, policy_history, ec_votes_history
+    return popular_votes_history, policy_history, ec_votes_history, reward_history
 
 
 # visualization functions:
@@ -167,6 +169,22 @@ def plot_policy_evolution(policy_history, num_policies):
     plt.tight_layout()
     plt.show()
 
+# mostly just for explaining why the learner sucks
+def plot_cumulative_rewards(rewards):
+    fig, ax = plt.subplots(figsize=(10, 12))
+    episodes = range(len(rewards))
+    ax.plot(episodes, rewards, label = "MAPPO agent reward")
+
+    ax.set_xlabel('Episode')
+    ax.set_ylabel('Cumulative reward Position')
+    ax.set_title('Cumulative reward over Episodes')
+
+    ax.legend()
+    ax.grid(True)
+
+    plt.tight_layout()
+    plt.show()
+
 # performance consistency
 def plot_performance_consistency(popular_votes_runs):
     # Check if we have runs
@@ -205,9 +223,10 @@ def plot_performance_consistency(popular_votes_runs):
 
 # Run the training and plotting
 if __name__ == "__main__":
-    popular_votes, policy_hist, ec_votes = train_normal()
+    popular_votes, policy_hist, ec_votes , reward_hist= train_normal()
 
     print("Plotting results now...")
+    plot_cumulative_rewards(reward_hist)
     plot_election_results(popular_votes, ec_votes)
     plot_policy_evolution(policy_hist, P)
 
