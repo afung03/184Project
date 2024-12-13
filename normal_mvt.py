@@ -45,7 +45,7 @@ def train_normal():
     state_dim = env.P + 53
     action_dim = env.P
     # init MAPPO agents
-    mappo = alg.MAPPO(state_dim, action_dim, num_agents=2, lr=0.002, gamma=0.99, eps_clip=0.2, K_epochs=4)
+    mappo = alg.MAPPO(state_dim, action_dim, num_agents=1, lr=0.002, gamma=0.99, eps_clip=0.2, K_epochs=4)
     # only using one memory instance since candidate2 is static
     memories = [alg.Memory()]
 
@@ -72,9 +72,10 @@ def train_normal():
             # execute action in the environment
             next_states, rewards, done, _, _ = env.step(actions_list)
 
+            # env returns 2 states but we only need the first one
             memories[0].states.append(torch.from_numpy(states[0]).float())
             memories[0].actions.append(torch.from_numpy(actions[0]).float())
-            memories[0].logprobs.append(logprobs[0])
+            memories[0].logprobs.append(torch.tensor(logprobs).float())
             memories[0].rewards.append(rewards[0])
             memories[0].is_terminals.append(done)
 
@@ -100,7 +101,7 @@ def train_normal():
             memory.clear_memory()
 
         if episode % 10 == 0:
-            print("Episode {episode} complete")
+            print(f"Episode {episode} complete")
 
     return popular_votes_history, policy_history
 

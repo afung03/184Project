@@ -335,9 +335,15 @@ class MAPPO:
         rewards = (rewards - rewards.mean()) / (rewards.std() + 1e-5)
 
         # convert list to tensor
+        '''
         old_states = torch.tensor(memory.states, dtype=torch.float32)
         old_actions = torch.tensor(memory.actions, dtype=torch.float32)
         old_logprobs = torch.tensor(memory.logprobs, dtype=torch.float32)
+        '''
+
+        old_states = torch.stack(memory.states, dim=0)
+        old_actions = torch.stack(memory.actions, dim=0)
+        old_logprobs = torch.stack(memory.logprobs, dim=0)
 
         # optimize policy for K epochs
         for _ in range(self.K_epochs):
