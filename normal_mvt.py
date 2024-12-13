@@ -7,6 +7,7 @@ import US_election as data
 import matplotlib.pyplot as plt
 import torch
 
+
 # sets up an election between our learner and a static dummy opponent using MVT
 
 P = 5
@@ -49,14 +50,11 @@ def train_normal():
     # only using one memory instance since candidate2 is static
     memories = [alg.Memory()]
 
-    # TODO: update to desired numbers
-    max_episodes = 100
-
-    # init tracking vars to use in visualization
+    max_episodes = 20
     popular_votes_history = np.zeros((2, max_episodes))
     policy_history = []
-    print("Environment set up, beginning episode loop.")
-    # train for up to max number of episodes
+
+    print("Starting training...")
     for episode in range(max_episodes):
         # reset environment at start of each episode
         states = env.reset([candidate1_policy, candidate2_policy])[0]
@@ -91,8 +89,8 @@ def train_normal():
 
         # track policy history, popular vote percentages
         policy_history.append(observations[0][0:P])
-        popular_votes_history[0][episode] = observations[0][-2]
-        popular_votes_history[1][episode] = observations[1][-2]
+        popular_votes_history[0, episode] = observations[0][-2]
+        popular_votes_history[1, episode] = observations[1][-2]
 
         # update policy after episode and clear memory for next episode
         mappo.update(memories)
@@ -101,8 +99,9 @@ def train_normal():
             memory.clear_memory()
 
         if episode % 10 == 0:
-            print(f"Episode {episode} complete")
+            print(f"Episode {episode} complete...")
 
+    print("Training complete!")
     return popular_votes_history, policy_history
 
 
@@ -112,11 +111,12 @@ def train_normal():
 def plot_election_results(popular_votes):
     fig, ax = plt.subplots(figsize=(10, 12))
 
-    episodes = len(popular_votes)
-
-    # plot popular vote percentages
-    ax.plot(episodes, popular_votes[:, 0], label='MAPPO Agent')
-    ax.plot(episodes, popular_votes[:, 1], label='MVT Agent')
+    # popular_votes shape: (2, max_episodes)
+    episodes = range(popular_votes.shape[1])
+    # The agent is candidate 1: popular_votes[0,:]
+    # The MVT opponent: popular_votes[1,:]
+    ax.plot(episodes, popular_votes[0, :], label='MAPPO Agent')
+    ax.plot(episodes, popular_votes[1, :], label='MVT Agent')
 
     ax.set_xlabel('Episode')
     ax.set_ylabel('Popular Vote Percentage')
@@ -150,21 +150,30 @@ def plot_policy_evolution(policy_history, num_policies):
 
 # performance consistency
 def plot_performance_consistency(popular_votes_runs):
+    # Check if we have runs
+    if len(popular_votes_runs) == 0:
+        print("No data to plot.")
+        return
+
     num_runs = len(popular_votes_runs)
-    num_episodes = len(popular_votes_runs[0])
+    # Each element in popular_votes_runs is (2, num_episodes)
+    num_episodes = popular_votes_runs[0].shape[1]
 
     fig, ax = plt.subplots(figsize=(10, 12))
 
-    # plot popular vote percentage consistency
-    for run in range(num_runs):
-        ax.plot(range(num_episodes), popular_votes_runs[run][:, 0], alpha=0.3, color='green')
-    
-    ax.plot(range(num_episodes), np.mean(popular_votes_runs, axis=0)[:, 0], color='green', label='MAPPO Agent')
-    ax.fill_between(range(num_episodes), 
-                     np.mean(popular_votes_runs, axis=0)[:, 0] - np.std(popular_votes_runs, axis=0)[:, 0],
-                     np.mean(popular_votes_runs, axis=0)[:, 0] + np.std(popular_votes_runs, axis=0)[:, 0],
-                     alpha=0.2, color='green')
-    
+    # Plot candidate 1 results from each run
+    for pvr in popular_votes_runs:
+        ax.plot(range(num_episodes), pvr[0], alpha=0.3, color='green')
+
+    mean_line = np.mean([pvr[0] for pvr in popular_votes_runs], axis=0)
+    std_dev = np.std([pvr[0] for pvr in popular_votes_runs], axis=0)
+
+    ax.plot(range(num_episodes), mean_line, color='green', label='MAPPO Agent Mean')
+    ax.fill_between(range(num_episodes),
+                    mean_line - std_dev,
+                    mean_line + std_dev,
+                    alpha=0.2, color='green')
+
     ax.set_xlabel('Episode')
     ax.set_ylabel('Popular Vote Share (%)')
     ax.set_title('Popular Vote Share Consistency Across Runs')
@@ -175,20 +184,20 @@ def plot_performance_consistency(popular_votes_runs):
     plt.tight_layout()
     plt.show()
 
-# single training run and plot
-popular_votes, policy_hist = train_normal()
+# Run the training and plotting
+if __name__ == "__main__":
+    popular_votes, policy_hist = train_normal()
 
-plot_election_results(popular_votes)
+    print("Plotting results now...")
+    plot_election_results(popular_votes)
+    plot_policy_evolution(policy_hist, P)
 
-plot_policy_evolution(policy_hist, P)
+    # Example of running multiple times and checking consistency
+    num_runs = 2
+    popular_votes_runs = []
+    for _ in range(num_runs):
+        pv, _ = train_normal()
+        popular_votes_runs.append(pv)
 
-# train over several runs and plot
-num_runs = 5
-popular_votes_runs = []
-
-for _ in range(num_runs):
-    popular_votes, _ = train_normal()
-    
-    popular_votes_runs.append(popular_votes)
-
-plot_performance_consistency(popular_votes_runs)
+    plot_performance_consistency(popular_votes_runs)
+    print("All done!")
