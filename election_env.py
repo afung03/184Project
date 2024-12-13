@@ -141,7 +141,7 @@ class ElectoralCollege(gym.Env):
         # change policies
         # print(action_list)
         for i in range(self.num_agents):
-            self.candidate_policies[i] += action_list[i]
+            self.candidate_policies[i] += np.reshape(action_list[i], newshape=(self.P,))
             # clip policies to be within [0, 10] range
             self.candidate_policies[i] = np.clip(self.candidate_policies[i], 0, 10)
 

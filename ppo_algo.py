@@ -28,7 +28,7 @@ class ActorCritic(nn.Module):
             nn.Tanh()
         )
 
-        self.actor_logstd = nn.Parameter(torch.zeros(1, action_dim))
+        self.actor_logstd = nn.Parameter(torch.zeros(action_dim))
 
         # critic network - map states to state values
         self.critic = nn.Sequential(
@@ -322,8 +322,9 @@ class MAPPO:
         
         for i in range(len(rewards)):
             #get policy positions before and after action
-            _, old_positions, _ = self.policy.parse_state(memory.states[i])
-            _, new_positions, _ = self.policy.parse_state(memory.states[i+1] if i+1 < len(memory.states) else memory.states[i])
+            # note: changed attribute from policy to policies[agent] since former was not an attribute
+            _, old_positions, _ = self.policies[agent].parse_state(memory.states[i])
+            _, new_positions, _ = self.policies[agent].parse_state(memory.states[i+1] if i+1 < len(memory.states) else memory.states[i])
             #calc/apply policy change penalty
             change_penalty = self.track_policy_change(old_positions, new_positions)
             rewards[i] -= change_penalty

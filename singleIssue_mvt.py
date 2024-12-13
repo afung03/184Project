@@ -73,7 +73,7 @@ def train_normal():
             next_states, rewards, done, _ = env.step(actions_list)
 
             memories.states.append(states[0])
-            memories.actions.append(torch.tensor([actions[0]]))
+            memories.actions.append(torch.tensor([actions[0]]).float())
             memories.logprobs.append(logprobs[0])
             memories.rewards.append(rewards[0])
             memories.is_terminals.append(done)

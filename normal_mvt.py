@@ -20,7 +20,7 @@ state_vals_list = data.lower_voter_state_vals
 
 # initial params I just made up, feel free to change
 tol_mean = 50
-T = 1000
+T = 100
 ecvw = 1
 popw = .1
 
@@ -47,15 +47,15 @@ def train_normal():
     # init MAPPO agents
     mappo = alg.MAPPO(state_dim, action_dim, num_agents=2, lr=0.002, gamma=0.99, eps_clip=0.2, K_epochs=4)
     # only using one memory instance since candidate2 is static
-    memories = alg.Memory()
+    memories = [alg.Memory()]
 
     # TODO: update to desired numbers
-    max_episodes = 1000
+    max_episodes = 100
 
     # init tracking vars to use in visualization
     popular_votes_history = np.zeros((2, max_episodes))
     policy_history = []
-
+    print("Environment set up, beginning episode loop.")
     # train for up to max number of episodes
     for episode in range(max_episodes):
         # reset environment at start of each episode
@@ -63,27 +63,20 @@ def train_normal():
 
         # conduct policy for up to max number of episodes
         for timestep in range(env.T):
-            # select an action, cutting off candidate2 since they ar static
+            # select an action, cutting off candidate2 since they are static
             actions, logprobs = mappo.select_actions([states[0]])
 
             # second agent is static
             actions_list = [np.array(actions), np.zeros(env.P)]
-            '''
-            a = int(actions[0])
-            policy_idx = a // 2
-            direction = 0.1 if a % 2 == 0 else -0.1
-            actions_list = [[policy_idx, direction], [0,0]]  # second agent static
->>>>>>> 466184b1c27a0a18be3591b2612d790e0a43e6e3
-            '''
 
             # execute action in the environment
             next_states, rewards, done, _, _ = env.step(actions_list)
 
-            memories.states.append(states[0])
-            memories.actions.append(torch.from_numpy([actions[0]]).float())
-            memories.logprobs.append(logprobs[0])
-            memories.rewards.append(rewards[0])
-            memories.is_terminals.append(done)
+            memories[0].states.append(torch.from_numpy(states[0]).float())
+            memories[0].actions.append(torch.from_numpy(actions[0]).float())
+            memories[0].logprobs.append(logprobs[0])
+            memories[0].rewards.append(rewards[0])
+            memories[0].is_terminals.append(done)
 
             # move to next state
             states = next_states
@@ -105,6 +98,9 @@ def train_normal():
         
         for memory in memories:
             memory.clear_memory()
+
+        if episode % 10 == 0:
+            print("Episode {episode} complete")
 
     return popular_votes_history, policy_history
 
