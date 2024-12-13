@@ -18,7 +18,6 @@ class Voter():
     
     # return weighted difference between a platform and a voter's preferences
     def weighted_distance(self, platform):
-        assert(len(platform) == 5)
         d = self.prefs - platform
         return np.sum(np.sqrt((self.weights*d*d)))
 
@@ -29,13 +28,11 @@ class Voter():
         for i in range(2):
             evals[i] = self.weighted_distance(platforms[i])
         # in event of a tie, voter will vote for the politician with a lower id (i.e. the one who's platform was passed first in platforms)
-        assert(len(evals == 2))
         vote = np.argmin(evals)
-        assert(vote <=1)
         # if lowest deviance within tolerance, vote for that candidate
         if (evals[vote] < self.tolerance):
             return vote
-        # refuses too vote if no platform within tolerance
+        # refuses to vote if no platform within tolerance
         else:
             return -1
 
@@ -118,17 +115,18 @@ class ElectoralCollege(gym.Env):
         pop_pct = pop_pct / pop_tot
 
         # each element of observations conatains: state polls (51 indices), policy platform (P indices),
-        # national poll (1 index), time step (1 index) (in this order)
+        # national poll (1 index), ec votes (1 index), time step (1 index) (in this order)
         observations = []
 
         rewards = np.zeros(self.num_agents)
 
         for i in range(self.num_agents):
             rewards[i] = self.agent_reward(ecvs[i], pop_pct[i])
-            ob = np.zeros(self.P + 53)
+            ob = np.zeros(self.P + 54)
             ob[0:51] = stat_pct[:,i].flatten()
             ob[51:51 + self.P] = self.candidate_policies[i]
-            ob[-2] = pop_pct[i]
+            ob[-3] = pop_pct[i]
+            ob[-2] = ecvs[i]
             ob[-1] = self.t
             observations.append(ob)
 

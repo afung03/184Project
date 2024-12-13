@@ -9,7 +9,7 @@ import torch
 
 
 # sets up an election between our learner and a static dummy opponent using MVT
-
+'''
 P = 5
 # Yeah yeah this is lazy feel free to change
 pol_means = [1.,3.,5.,7.,9.]
@@ -17,6 +17,15 @@ pol_means = [1.,3.,5.,7.,9.]
 candidate1_policy = np.array([10.,10.,10.,10.,10.]) #np.random.default_rng().random(P) * 10
 # candidate2 is the static MVT dummy
 candidate2_policy = np.array(pol_means)
+'''
+
+
+
+P = 2
+pol_means = [3.,7.]
+candidate1_policy = np.random.default_rng().random(P) * 10
+candidate2_policy = np.array(pol_means)
+
 state_vals_list = data.lower_voter_state_vals
 
 # initial params I just made up, feel free to change
@@ -44,7 +53,7 @@ environment = election_env.ElectoralCollege(
 
 def train_normal():
     env = environment
-    state_dim = env.P + 53
+    state_dim = env.P + 54
     action_dim = env.P
     # init MAPPO agents
     mappo = alg.MAPPO(state_dim, action_dim, num_agents=1, lr=0.002, gamma=0.99, eps_clip=0.2, K_epochs=4)
@@ -53,6 +62,7 @@ def train_normal():
 
     max_episodes = 5
     popular_votes_history = np.zeros((2, max_episodes))
+    ec_votes_history = np.zeros((2, max_episodes))
     policy_history = []
     print("Starting training...")
     for episode in range(max_episodes):
@@ -93,8 +103,10 @@ def train_normal():
 
         # track policy history, popular vote percentages
         policy_history.append(observations[0][51:51+P])
-        popular_votes_history[0, episode] = observations[0][-2]
-        popular_votes_history[1, episode] = observations[1][-2]
+        popular_votes_history[0, episode] = observations[0][-3]
+        popular_votes_history[1, episode] = observations[1][-3]
+        ec_votes_history[0, episode] = observations[0][-2]
+        ec_votes_history[1, episode] = observations[1][-2]
 
         #print("begin update step")
         # update policy after episode and clear memory for next episode
@@ -106,21 +118,24 @@ def train_normal():
 
 
     print("Training complete!")
-    return popular_votes_history, policy_history
+    return popular_votes_history, policy_history, ec_votes_history
 
 
 # visualization functions:
 
 # electoral college and popular vote percentages
-def plot_election_results(popular_votes):
+def plot_election_results(popular_votes, ec_votes):
     fig, ax = plt.subplots(figsize=(10, 12))
 
     # popular_votes shape: (2, max_episodes)
     episodes = range(popular_votes.shape[1])
     # The agent is candidate 1: popular_votes[0,:]
     # The MVT opponent: popular_votes[1,:]
-    ax.plot(episodes, popular_votes[0, :], label='MAPPO Agent')
-    ax.plot(episodes, popular_votes[1, :], label='MVT Agent')
+    ax.plot(episodes, popular_votes[0, :], label='MAPPO Agent popular vote')
+    ax.plot(episodes, popular_votes[1, :], label='MVT Agent popular vote')
+
+    ax.plot(episodes, ec_votes[0, :], label='MAPPO Agent ec vote')
+    ax.plot(episodes, ec_votes[1, :], label='MVT Agent ec vote')
 
     ax.set_xlabel('Episode')
     ax.set_ylabel('Popular Vote Percentage')
@@ -190,10 +205,10 @@ def plot_performance_consistency(popular_votes_runs):
 
 # Run the training and plotting
 if __name__ == "__main__":
-    popular_votes, policy_hist = train_normal()
+    popular_votes, policy_hist, ec_votes = train_normal()
 
     print("Plotting results now...")
-    plot_election_results(popular_votes)
+    plot_election_results(popular_votes, ec_votes)
     plot_policy_evolution(policy_hist, P)
 
     # Example of running multiple times and checking consistency
