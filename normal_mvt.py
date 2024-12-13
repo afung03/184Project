@@ -29,10 +29,10 @@ candidate2_policy = np.array(pol_means)
 state_vals_list = data.lower_voter_state_vals
 
 # initial params I just made up, feel free to change
-tol_mean = 100
+tol_mean = 50
 T = 100
 ecvw = 1
-popw = 100
+popw = 1
 
 environment = election_env.ElectoralCollege(
     num_agents=2,
@@ -60,7 +60,7 @@ def train_normal():
     # only using one memory instance since candidate2 is static
     memories = [alg.Memory()]
 
-    max_episodes = 15
+    max_episodes = 30
     popular_votes_history = np.zeros((2, max_episodes))
     ec_votes_history = np.zeros((2, max_episodes))
     policy_history = []
@@ -129,15 +129,17 @@ def train_normal():
 def plot_election_results(popular_votes, ec_votes):
     fig, ax = plt.subplots(figsize=(10, 12))
 
+    ec_votes /= 538
+
     # popular_votes shape: (2, max_episodes)
     episodes = range(popular_votes.shape[1])
     # The agent is candidate 1: popular_votes[0,:]
     # The MVT opponent: popular_votes[1,:]
-    ax.plot(episodes, popular_votes[0, :], label='MAPPO Agent popular vote')
-    ax.plot(episodes, popular_votes[1, :], label='MVT Agent popular vote')
+    ax.plot(episodes, popular_votes[0, :], label='MAPPO Agent popular vote percent')
+    ax.plot(episodes, popular_votes[1, :], label='MVT Agent popular vote percent')
 
-    ax.plot(episodes, ec_votes[0, :], label='MAPPO Agent ec vote')
-    ax.plot(episodes, ec_votes[1, :], label='MVT Agent ec vote')
+    ax.plot(episodes, ec_votes[0, :], label='MAPPO Agent ec vote percent')
+    ax.plot(episodes, ec_votes[1, :], label='MVT Agent ec vote percent')
 
     ax.set_xlabel('Episode')
     ax.set_ylabel('Popular Vote Percentage')

@@ -9,21 +9,21 @@ import torch
 
 # sets up an election between our learner and a static dummy opponent using MVT
 
-P = 5
+P = 2
 # In polarized setting, means should be relatively small.
-pol_means = [.5,1,1.5,2,2.5]
+pol_means = [1,2]
 # learner's policy starts out random, the learner is candidate1
 candidate1_policy = np.random.default_rng().random(P) * 10
 # candidate2 is the static MVT dummy
 # the way voters are generated, the expected positions on each issue is 5 in the polarized setting
-candidate2_policy = np.array([5,5,5,5,5])
-state_vals_list = data.state_vals
+candidate2_policy = np.array([5.,5.])
+state_vals_list = data.lower_voter_state_vals
 
 # initial params I just made up, feel free to change
 tol_mean = 50
-T = 1000
+T = 100
 ecvw = 1
-popw = .1
+popw = 1
 
 environment = election_env.ElectoralCollege(
     num_agents=2,
@@ -43,42 +43,45 @@ environment = election_env.ElectoralCollege(
 
 def train_normal():
     env = environment
-    state_dim = env.P + 53
+    state_dim = env.P + 54
     action_dim = env.P
     # init MAPPO agents
-    mappo = alg.MAPPO(state_dim, action_dim, num_agents=2, lr=0.002, gamma=0.99, eps_clip=0.2, K_epochs=4)
+    mappo = alg.MAPPO(state_dim, action_dim, num_agents=1, lr=0.002, gamma=0.99, eps_clip=0.2, K_epochs=4)
     # only using one memory instance since candidate2 is static
-    memories = alg.Memory()
+    memories = [alg.Memory()]
 
     # TODO: update to desired numbers
-    max_episodes = 1000
+    max_episodes = 30
 
     # init tracking vars to use in visualization
     popular_votes_history = np.zeros((2, max_episodes))
+    ec_votes_history = np.zeros((2, max_episodes))
     policy_history = []
-
+    reward_history = np.zeros(max_episodes)
+    print("Starting training...")
     # train for up to max number of episodes
     for episode in range(max_episodes):
         # reset environment at start of each episode
-        states = env.reset([candidate1_policy, candidate2_policy])[0][0]
+        states = env.reset([candidate1_policy, candidate2_policy])[0]
 
         # conduct policy for up to max number of episodes
         for timestep in range(env.T):
             # select an action
-            actions, logprobs = mappo.select_actions(states)
+            actions, logprobs = mappo.select_actions([states[0]])
 
             # second agent is static
             actions_list = [np.array(actions), np.zeros(env.P)]
 
             # execute action in the environment
-            next_states, rewards, done, _ = env.step(actions_list)
+            next_states, rewards, done, _, _ = env.step(actions_list)
 
-            memories.states.append(states[0])
-            memories.actions.append(torch.tensor([actions[0]]))
-            memories.logprobs.append(logprobs[0])
-            memories.rewards.append(rewards[0])
-            memories.is_terminals.append(done)
+            memories[0].states.append(torch.from_numpy(states[0]).float())
+            memories[0].actions.append(torch.from_numpy(actions[0]).float())
+            memories[0].logprobs.append(torch.tensor(logprobs).float())
+            memories[0].rewards.append(rewards[0])
+            memories[0].is_terminals.append(done)
 
+            reward_history[episode] += rewards[0]
             # move to next state
             states = next_states
 
@@ -90,34 +93,44 @@ def train_normal():
         observations, _ = env._get_obs_rewards()
 
         # track policy history, popular vote percentages
-        policy_history.append(observations[0][0:P])
-        popular_votes_history[0][episode] = observations[0][-2]
-        popular_votes_history[1][episode] = observations[1][-2]
+        policy_history.append(observations[0][51:51+P])
+        popular_votes_history[0, episode] = observations[0][-3]
+        popular_votes_history[1, episode] = observations[1][-3]
+        ec_votes_history[0, episode] = observations[0][-2]
+        ec_votes_history[1, episode] = observations[1][-2]
 
         # update policy after episode and clear memory for next episode
         mappo.update(memories)
         
         for memory in memories:
             memory.clear_memory()
+        print(env.candidate_policies)
 
-    return popular_votes_history, policy_history
+    print("Training complete!")
+    return popular_votes_history, policy_history, ec_votes_history, reward_history
 
 
 # visualization functions:
 
 # electoral college and popular vote percentages
-def plot_election_results(popular_votes):
+def plot_election_results(popular_votes, ec_votes):
     fig, ax = plt.subplots(figsize=(10, 12))
 
-    episodes = len(popular_votes)
+    ec_votes /= 538
 
-    # plot popular vote percentages
-    ax.plot(episodes, popular_votes[:, 0], label='MAPPO Agent')
-    ax.plot(episodes, popular_votes[:, 1], label='MVT Agent')
+    # popular_votes shape: (2, max_episodes)
+    episodes = range(popular_votes.shape[1])
+    # The agent is candidate 1: popular_votes[0,:]
+    # The MVT opponent: popular_votes[1,:]
+    ax.plot(episodes, popular_votes[0, :], label='MAPPO Agent popular vote percent')
+    ax.plot(episodes, popular_votes[1, :], label='MVT Agent popular vote percent')
+
+    ax.plot(episodes, ec_votes[0, :], label='MAPPO Agent ec vote percent')
+    ax.plot(episodes, ec_votes[1, :], label='MVT Agent ec vote percent')
 
     ax.set_xlabel('Episode')
     ax.set_ylabel('Popular Vote Percentage')
-    ax.set_title('Popular Vote Percentage over Episodes')
+    ax.set_title('Popular Vote Percentage over Episodes (Polarized env)')
 
     ax.legend()
     ax.grid(True)
@@ -137,7 +150,23 @@ def plot_policy_evolution(policy_history, num_policies):
 
     ax.set_xlabel('Episode')
     ax.set_ylabel('Policy Position')
-    ax.set_title('Policy Evolution over Episodes')
+    ax.set_title('Policy Evolution over Episodes (Polarized env)')
+
+    ax.legend()
+    ax.grid(True)
+
+    plt.tight_layout()
+    plt.show()
+
+# mostly just for explaining why the learner sucks
+def plot_cumulative_rewards(rewards):
+    fig, ax = plt.subplots(figsize=(10, 12))
+    episodes = range(len(rewards))
+    ax.plot(episodes, rewards, label = "MAPPO agent reward")
+
+    ax.set_xlabel('Episode')
+    ax.set_ylabel('Cumulative reward Position')
+    ax.set_title('Cumulative reward over Episodes (Polarized env)')
 
     ax.legend()
     ax.grid(True)
@@ -147,21 +176,30 @@ def plot_policy_evolution(policy_history, num_policies):
 
 # performance consistency
 def plot_performance_consistency(popular_votes_runs):
+    # Check if we have runs
+    if len(popular_votes_runs) == 0:
+        print("No data to plot.")
+        return
+
     num_runs = len(popular_votes_runs)
-    num_episodes = len(popular_votes_runs[0])
+    # Each element in popular_votes_runs is (2, num_episodes)
+    num_episodes = popular_votes_runs[0].shape[1]
 
     fig, ax = plt.subplots(figsize=(10, 12))
 
-    # plot popular vote percentage consistency
-    for run in range(num_runs):
-        ax.plot(range(num_episodes), popular_votes_runs[run][:, 0], alpha=0.3, color='green')
-    
-    ax.plot(range(num_episodes), np.mean(popular_votes_runs, axis=0)[:, 0], color='green', label='MAPPO Agent')
-    ax.fill_between(range(num_episodes), 
-                     np.mean(popular_votes_runs, axis=0)[:, 0] - np.std(popular_votes_runs, axis=0)[:, 0],
-                     np.mean(popular_votes_runs, axis=0)[:, 0] + np.std(popular_votes_runs, axis=0)[:, 0],
-                     alpha=0.2, color='green')
-    
+    # Plot candidate 1 results from each run
+    for pvr in popular_votes_runs:
+        ax.plot(range(num_episodes), pvr[0], alpha=0.3, color='green')
+
+    mean_line = np.mean([pvr[0] for pvr in popular_votes_runs], axis=0)
+    std_dev = np.std([pvr[0] for pvr in popular_votes_runs], axis=0)
+
+    ax.plot(range(num_episodes), mean_line, color='green', label='MAPPO Agent Mean')
+    ax.fill_between(range(num_episodes),
+                    mean_line - std_dev,
+                    mean_line + std_dev,
+                    alpha=0.2, color='green')
+
     ax.set_xlabel('Episode')
     ax.set_ylabel('Popular Vote Share (%)')
     ax.set_title('Popular Vote Share Consistency Across Runs')
@@ -172,20 +210,21 @@ def plot_performance_consistency(popular_votes_runs):
     plt.tight_layout()
     plt.show()
 
-# single training run and plot
-popular_votes, policy_hist = train_normal()
+# Run the training and plotting
+if __name__ == "__main__":
+    popular_votes, policy_hist, ec_votes , reward_hist= train_normal()
 
-plot_election_results(popular_votes)
+    print("Plotting results now...")
+    plot_cumulative_rewards(reward_hist)
+    plot_election_results(popular_votes, ec_votes)
+    plot_policy_evolution(policy_hist, P)
 
-plot_policy_evolution(policy_hist, P)
+    # Example of running multiple times and checking consistency
+    num_runs = 2
+    popular_votes_runs = []
+    for _ in range(num_runs):
+        pv, _ = train_normal()
+        popular_votes_runs.append(pv)
 
-# train over several runs and plot
-num_runs = 5
-popular_votes_runs = []
-
-for _ in range(num_runs):
-    popular_votes, _ = train_normal()
-    
-    popular_votes_runs.append(popular_votes)
-
-plot_performance_consistency(popular_votes_runs)
+    plot_performance_consistency(popular_votes_runs)
+    print("All done!")

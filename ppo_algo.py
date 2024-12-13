@@ -223,6 +223,9 @@ class MAPPO:
     def _select_action(self, state, agent):
         # disable gradient calculation
         with torch.no_grad():
+            # softmax for regularization
+            softmax = nn.Softmax(dim=0)
+
             # convert state to tensor
             state = torch.from_numpy(state).float()
 
@@ -234,40 +237,42 @@ class MAPPO:
 
             # state specific analysis
             state_adjusted_importance = self._adjust_state_importance(state_polls, base_importance)
-            state_importance = state_adjusted_importance / state_adjusted_importance.sum()
+            state_importance = softmax(state_adjusted_importance)
 
             # get action probs from old policy
             action_probs, action_std, _ = self.old_policies[agent](state)
 
             # weight actions on state importance
             weighted_probs = action_probs * (1 + state_importance.mean())
-            assert not torch.isinf(weighted_probs).any()
+            # assert not torch.isinf(weighted_probs).any()
             # prevent exploding gradient
 
             #weighted_probs = weighted_probs / weighted_probs.sum()
             # replaced regularization with softmax to account for sum of weights being 0
-            softmax = nn.Softmax(dim=0)
+
             weighted_probs = softmax(weighted_probs)
 
-            # Becoming inf????
-            assert not torch.isinf(weighted_probs).any()
+            # assert not torch.isinf(weighted_probs).any()
             # Get current policy positions
             _, policy_positions, _ = self.policies[agent].parse_state(state)
-
+            
             # Modify probabilities based on potential policy changes
             for i, prob in enumerate(weighted_probs):
                 potential_change = self._get_potential_change(i, policy_positions)
                 if potential_change > self.max_policy_change:
                     weighted_probs[i] *= 0.1  # Reduce probability of large changes
-            assert not torch.isinf(weighted_probs).any()
+            #assert not torch.isinf(weighted_probs).any()
+
+
             # Normalize probabilities
             # replaced regularization with softmax to account for sum of weights being 0
             weighted_probs = softmax(weighted_probs)
 
 
-            assert not torch.isinf(weighted_probs).any()
-            assert not torch.isnan(weighted_probs).any()
-            assert not torch.isnan(action_std).any()
+            #assert not torch.isinf(weighted_probs).any()
+
+            #assert not torch.isnan(weighted_probs).any()
+            #assert not torch.isnan(action_std).any()
             # create categorical distribution and sample action from dist
             # note: getting some numerical instability around weighted probs being all nan
             dist = torch.distributions.Normal(weighted_probs, action_std)

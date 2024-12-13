@@ -75,6 +75,14 @@ class ElectoralCollege(gym.Env):
             self.districts.append(State(i[0], i[1], voters_temp))
 
     def agent_reward(self, ecvs, pop_pct):
+        '''
+        if self.t == self.T:
+            # if learner wins election, give out reward greater than that off all other time steps can possibly be
+            # don't change this function or it will anger pytorch
+            return self.T * (self.popw + self.ecvw * 270) * (ecvs // 270) + .1
+        else:
+            return self.ecvw * ecvs + self.popw * pop_pct
+        '''
         return self.ecvw * ecvs + self.popw * pop_pct
 
 
@@ -84,7 +92,7 @@ class ElectoralCollege(gym.Env):
         # percent of popular vote
         pop_pct = np.zeros(self.num_agents)
         # running list of votes per state (alphabetical order by state)
-        stat_pct = np.zeros((51,2))
+        stat_pct = np.zeros((51,self.num_agents))
         # total pop vote
         pop_tot = 0
         # iterate over districts, adding up ecvs and pop. vote
