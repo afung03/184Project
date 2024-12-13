@@ -278,26 +278,20 @@ class MAPPO:
         return abs(direction)
     
     def _adjust_state_importance(self, polls, base_importance):
-        """adjust state importance based on state characteristics"""
+        """adjust state importance based on electoral college votes"""
         importance = base_importance.clone()
-
-        # make swing states more important
-        for swing_state in self.state_characteristics['swing states']:
-            if abs(polls[swing_state]) < self.state_characteristics['competitive_threshold']:
-                importance[swing_state] *= 1.5 # 50% booost for competitive swing states
         
         for state_idx in range(len(polls)):
             poll_value = polls[state_idx]
-
-            # base defense, important if a safe state is close to the threshold
-            if abs(poll_value) < self.state_characteristics['base_threshold']:
-                if poll_value > 0:
-                    importance[state_idx] *= 1.3 # 30% boost for safe states close to the threshold
-
-            #expanding opprotuninity, when a typical opposing state is close
-            elif abs(poll_value) < self.state_characteristics['competitive_threshold']:
-                importance[state_idx] *= 1.2 # 20% boost for expansion opprotuntiies
-
+            ec_votes = self.electoral_votes[state_idx]
+            
+            # Weight by EC votes - states with more EC votes get higher importance
+            importance[state_idx] *= (ec_votes / self.electoral_votes.mean())
+            
+            # Additional boost for close races
+            if abs(poll_value) < self.state_characteristics['competitive_threshold']:
+                importance[state_idx] *= 1.2  # 20% boost for competitive states
+                
         return importance
     
     # update policies for all agents
