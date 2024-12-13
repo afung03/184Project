@@ -14,13 +14,13 @@ P = 5
 # Yeah yeah this is lazy feel free to change
 pol_means = [1.,3.,5.,7.,9.]
 # learner's policy starts out random, the learner is candidate1
-candidate1_policy = np.random.default_rng().random(P) * 10
+candidate1_policy = np.array([10.,10.,10.,10.,10.]) #np.random.default_rng().random(P) * 10
 # candidate2 is the static MVT dummy
 candidate2_policy = np.array(pol_means)
 state_vals_list = data.lower_voter_state_vals
 
 # initial params I just made up, feel free to change
-tol_mean = 50
+tol_mean = 100
 T = 100
 ecvw = 1
 popw = .1
@@ -39,6 +39,7 @@ environment = election_env.ElectoralCollege(
     popw=popw
 )
 
+
 # TODO: make sure the code below works
 
 def train_normal():
@@ -50,7 +51,7 @@ def train_normal():
     # only using one memory instance since candidate2 is static
     memories = [alg.Memory()]
 
-    max_episodes = 20
+    max_episodes = 5
     popular_votes_history = np.zeros((2, max_episodes))
     policy_history = []
     print("Starting training...")
@@ -91,7 +92,7 @@ def train_normal():
         observations, _ = env._get_obs_rewards()
 
         # track policy history, popular vote percentages
-        policy_history.append(observations[0][0:P])
+        policy_history.append(observations[0][51:51+P])
         popular_votes_history[0, episode] = observations[0][-2]
         popular_votes_history[1, episode] = observations[1][-2]
 
@@ -101,6 +102,7 @@ def train_normal():
         #print("begin clear memories step")
         for memory in memories:
             memory.clear_memory()
+        print(env.candidate_policies)
 
 
     print("Training complete!")
