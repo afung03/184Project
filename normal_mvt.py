@@ -48,24 +48,23 @@ environment = election_env.ElectoralCollege(
     popw=popw
 )
 
+state_dim = P + 54
+action_dim = P
+max_episodes = 30
 
 # TODO: make sure the code below works
 
 def train_normal():
     env = environment
-    state_dim = env.P + 54
-    action_dim = env.P
     # init MAPPO agents
     mappo = alg.MAPPO(state_dim, action_dim, num_agents=1, lr=0.002, gamma=0.99, eps_clip=0.2, K_epochs=4)
     # only using one memory instance since candidate2 is static
     memories = [alg.Memory()]
-
-    max_episodes = 30
     popular_votes_history = np.zeros((2, max_episodes))
     ec_votes_history = np.zeros((2, max_episodes))
     policy_history = []
     reward_history = np.zeros(max_episodes)
-    print("Starting training...")
+    #print("Starting training...")
     for episode in range(max_episodes):
         # reset environment at start of each episode
         states = env.reset([candidate1_policy, candidate2_policy])[0]
@@ -119,9 +118,50 @@ def train_normal():
         print(env.candidate_policies)
 
 
-    print("Training complete!")
-    return popular_votes_history, policy_history, ec_votes_history, reward_history
+    #print("Training complete!")
+    return popular_votes_history, policy_history, ec_votes_history, reward_history, env, mappo
 
+
+def test_normal(agent, iters, env):
+    wins = np.zeros(env.num_agents)
+    pv_wins = np.zeros(env.num_agents)
+    popular_votes_count = np.zeros(iters)
+    ec_votes_count = np.zeros(iters)
+    policy_history = []
+    reward_history = np.zeros(max_episodes)
+    for i in range(iters):
+        states = env.reset([candidate1_policy, candidate2_policy])[0]
+
+        for timestep in range(env.T):
+            # select an action, cutting off candidate2 since they are static
+            actions, logprobs = agent.select_actions([states[0]])
+
+            # second agent is static
+            actions_list = [np.array(actions), np.zeros(env.P)]
+
+            # step appears to be taking a LONG time
+
+            # execute action in the environment
+            next_states, rewards, done, _, _ = env.step(actions_list)
+            # env returns 2 states but we only need the first one
+
+            # move to next state
+            states = next_states
+
+            # end episode if terminal
+            if done:
+                break
+
+            observations, _ = env._get_obs_rewards()
+            policy_history.append(observations[0][51:51+P])
+            popular_votes_count[0] = observations[0][-3]
+            popular_votes_count[1] = observations[1][-3]
+            ec_votes_count[0] = observations[0][-2]
+            ec_votes_count[1] = observations[1][-2]
+
+        wins[np.argmax([ec_votes_count])] += 1
+        pv_wins[np.argmax([popular_votes_count])] += 1
+    return wins, pv_wins
 
 # visualization functions:
 
@@ -225,8 +265,14 @@ def plot_performance_consistency(popular_votes_runs):
 
 # Run the training and plotting
 if __name__ == "__main__":
-    popular_votes, policy_hist, ec_votes , reward_hist= train_normal()
-
+    print("begin training...")
+    popular_votes, policy_hist, ec_votes , reward_hist, env, agent= train_normal()
+    '''
+    iters = 10
+    print("beginning test...")
+    wins, pv_wins = test_normal(agent, iters, env)
+    print(f"In {iters} elections, the agent won the electoral college {wins[0]} times, and it won the popular vote {pv_wins[0]} times.")
+    '''
     print("Plotting results now...")
     plot_cumulative_rewards(reward_hist)
     plot_election_results(popular_votes, ec_votes)
