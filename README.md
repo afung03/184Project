@@ -4,6 +4,8 @@
 
 This repository contains all files for our final project, which uses multi-agent PPO in a competitive setting to simulate a presidential election under various voter generation frameworks.
 
+`CS1840_Project_Final_Report.pdf` contains our paper summarizing the project.
+
 `US_election.py` contains data common to all instances of the program, specifically an array containing the names, electoral vote counts, and voting age population for each of the 51 districts.
 
 `election_env.py` contains the election environment using a Gym wrapper. Aditionally, this file includes definitions for the State and Voter classes used to store state representations and voter objects. It also includes definitions for functions implementing each voter generation framework, namely normal, single issue, and polarized.
